@@ -5,7 +5,7 @@
 本项目旨在提供一个高并发、高可用的电商基础架构。系统支持两种运行形态：
 
 1. **模块化单体运行时 (Monolith Runtime)**：默认推荐，单进程运行并监听 `:3233` 端口，内置完整的前端静态文件托管（位于 `web/dist`）与后台延迟任务 Worker。
-2. **多进程微服务过渡运行时 (Transitional Multi-Process Microservice Runtime)**：单仓库多进程（Mono-repo, Multi-process）服务形态。9 个核心服务作为独立二进制进程启动，分别运行在 `8101` ~ `8109` 独立端口。由 Caddy 网关（Caddyfile 监听 `:8080`）实现统一的路由分发与前端静态文件代理。在该形态下，所有异步后台 Worker（Outbox 事件发布、订单支付超时释放等）统一由 `goshop-scheduler-service` 调度器服务独立承载，其余 API 服务均为纯粹无状态的 HTTP 服务。
+2. **多进程微服务过渡运行时 (Transitional Multi-Process Microservice Runtime)**：单仓库多进程（Mono-repo, Multi-process）服务形态。9 个核心服务作为独立二进制进程启动，分别运行在 `8101` ~ `8109` 独立端口。由 Caddy 网关（Caddyfile 监听 `:8080`）实现统一的路由分发与前端静态文件代理。在该形态下，订单、支付、售后服务各自发布本地 Outbox 事件，`goshop-scheduler-service` 调度器服务独立承载订单支付超时释放等定时后台任务。
 
 当前重点攻克了交易一致性、库存预占、支付回调幂等、售后退款和轻量级事件发布。
 
@@ -34,7 +34,7 @@
 ### 3. 交易闭环与 Outbox 事件总线
 
 * **设计实现：** 普通订单采用“价格试算 -> 优惠券锁定 -> 库存预占 -> 支付单 -> mock 回调 -> 库存确认 -> 售后退款”的统一状态机。
-* **核心机制：** 订单、支付、售后在本地事务内写入 `outbox_events`，调度服务将待发送事件发布到 NATS JetStream `goshop.events.<aggregate>.<event>` 主题。
+* **核心机制：** 订单、支付、售后在本地事务内写入 `outbox_events`，对应服务的本地 Outbox publisher 将待发送事件发布到 NATS JetStream `goshop.events.<aggregate>.<event>` 主题。
 * **务实价值：** 单体内保持强事务一致性，微服务形态下通过 NATS JetStream 与 `inbox_events` 幂等消费完成跨库最终一致性对账。
 
 ### 4. 基于 PostgreSQL 的高性能分层商品模型
@@ -130,7 +130,7 @@ cp config.example.yaml config.yaml
 #### 核心运行特征
 
 * **多进程独立端口**：9 个微服务分别监听独立的默认端口（`8101` ~ `8109`），各服务的具体职责及接口映射可见 [docs/microservices.md](docs/microservices.md)。
-* **后台任务集中化**：在微服务形态下，所有异步后台 Worker（Outbox 消息发布器、延迟队列超时释放 Worker）都脱离 HTTP 业务进程，统一在 `goshop-scheduler-service`（`:8109`）中以后台协程方式运行。
+* **后台任务归属清晰**：订单、支付、售后服务各自启动本地 Outbox 消息发布器；`goshop-scheduler-service`（`:8109`）只承载延迟队列超时释放等定时后台任务。
 * **Caddy 统一网关分发**：使用 Caddy 网关监听 `:8080` 端口，它不仅代理前端静态文件，还根据请求的 API 前缀将请求反向代理到不同的微服务进程。
   * *特别提示*：对于高并发秒杀路由 `/api/seckill`，Caddyfile 会将其强制分发给专门的 `goshop-inventory-service`（`:8103`），利用其内存 Lua 脚本预扣库存引擎保护数据库，而订单生成和查询路由则导向 `goshop-order-service`（`:8105`）。
 * **配置覆盖**：每个服务进程启动时，支持以下环境变量配置：
@@ -181,6 +181,8 @@ cp config.example.yaml config.yaml
 
    启动后，直接访问网关端口：👉 **[http://localhost:8080](http://localhost:8080)**
 
+   网关自检路径为 `/gateway-health`；`/health` 会透传到 `goshop-scheduler-service`，用于查看服务真实 JSON 健康状态。
+
 默认端口和 Caddy 路由细则详见 [docs/microservices.md](docs/microservices.md) 与 [deploy/Caddyfile.microservices](deploy/Caddyfile.microservices)。
 
 ---
@@ -212,6 +214,10 @@ go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm doc
 ```bash
 GOCACHE=/tmp/goshop-go-build go test ./...
 cd web && npm run build
+./deploy/build.sh
+./deploy/smoke_run.sh start
+./deploy/smoke_run.sh check
+./deploy/smoke_run.sh stop
 ```
 
 非核心的扩展测试、微服务冒烟、前端 E2E 和 Swagger QA 已整理为可交给其他 agent 的任务提示词，见 [docs/agent_test_prompts.md](docs/agent_test_prompts.md)。

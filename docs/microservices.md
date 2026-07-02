@@ -19,7 +19,7 @@ The split has evolved from a transitional shared-DB split to a **fully decoupled
 | payment | 8106 | `./cmd/goshop-payment-service` | `/api/payments/callback/mock`, `/api/payments`, `/api/payments/:id`, `/api/pay` |
 | aftersale | 8107 | `./cmd/goshop-aftersale-service` | `/api/orders/:id/refund` (Apply), `/api/admin/orders/:id/refund/audit` (Admin audit) |
 | cart | 8108 | `./cmd/goshop-cart-service` | `/api/cart*` |
-| scheduler | 8109 | `./cmd/goshop-scheduler-service` | `/health`, `/metrics` (Runs background outbox publisher and delay queue worker) |
+| scheduler | 8109 | `./cmd/goshop-scheduler-service` | `/health`, `/metrics` (Runs delay queue worker and scheduled maintenance) |
 
 Each service supports configuration overrides via environment variables.
 
@@ -33,9 +33,9 @@ Each service supports configuration overrides via environment variables.
    - The Gin code registers `/api/orders/:id/refund` for users to apply for refunds, and `/api/admin/orders/:id/refund/audit` under the admin route group for auditing.
    - Note that `deploy/Caddyfile.microservices` includes a rule matching `/api/orders/*/refund/audit`. This is redundant as the actual Go backend registers the audit handler at the `/api/admin/...` prefix. All valid audit requests route to port `8107` via `/api/admin/orders/*/refund/audit`.
 
-3. **Background Worker Concentration**:
-   - Unlike the monolith mode where background tasks start implicitly inside `main.go`, in the microservice transition mode, HTTP services (ports `8101` ~ `8108`) remain completely stateless.
-   - The `goshop-scheduler-service` (port `8109`) is the single host for background processes. Upon startup, it spawns the transactional Outbox Event Publisher (`outbox.NewPublisher`) to publish events to NATS JetStream subjects such as `goshop.events.payment.paymentsucceeded`, and the Reliable Delay Queue Worker (`StartReliableDelayQueueWorker`) to claim timeout jobs from Valkey and call the order service over `/api/internal/orders/:id/cancel-pending`.
+3. **Background Worker Ownership**:
+   - `goshop-order-service`, `goshop-payment-service`, and `goshop-aftersale-service` start local Outbox publishers for events written by their own transactions.
+   - The `goshop-scheduler-service` (port `8109`) owns scheduled work such as the Reliable Delay Queue Worker (`StartReliableDelayQueueWorker`), which claims timeout jobs from Valkey and calls the order service over `/api/internal/orders/:id/cancel-pending`.
 
 ### Port and Configuration Overrides
 
@@ -72,15 +72,16 @@ GOSHOP_CONFIG=config.yaml go run ./cmd/goshop-scheduler-service
 ```
 
 Use `deploy/Caddyfile.microservices` to route the current frontend API paths to these ports without changing the Vue app.
+The microservice Caddy gateway listens on `:8080`. Its own probe is `/gateway-health`; `/health` and `/metrics` are proxied to `goshop-scheduler-service` on `:8109`.
 
 For Cloudflare Tunnel deployment, see `docs/deployment.md` and `deploy/cloudflared/config.yml`.
 
 ## Event Bus (NATS JetStream)
 
 GoShop uses **NATS JetStream** as its enterprise-level event message bus.
-Transactional business events are written to `outbox_events` in the same database transaction as the state change. The scheduler service polls pending events and publishes them to NATS JetStream under the subject pattern: `goshop.events.<aggregate>.<event>`.
+Transactional business events are written to `outbox_events` in the same database transaction as the state change. The owning service's local Outbox publisher polls pending events and publishes them to NATS JetStream under the subject pattern: `goshop.events.<aggregate>.<event>`.
 
-Upon successful publication and NATS ACK, the scheduler marks the outbox event as sent. Idempotent consumers subscribe to these subjects via Queue Groups (e.g. `goshop-order-service-group`) and process incoming events wrapped in transactional Inbox tables (`inbox_events`) to prevent double-spending and ensure eventual consistency.
+Upon successful publication and NATS ACK, the local publisher marks the outbox event as sent. Idempotent consumers subscribe to these subjects via Queue Groups (e.g. `goshop-order-service-group`) and process incoming events wrapped in transactional Inbox tables (`inbox_events`) to prevent double-spending and ensure eventual consistency.
 
 Current NATS JetStream events:
 

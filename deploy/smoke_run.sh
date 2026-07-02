@@ -6,6 +6,7 @@ set -euo pipefail
 #   ./deploy/smoke_run.sh start   - 在后台启动所有微服务并重定向日志
 #   ./deploy/smoke_run.sh stop    - 停止所有后台运行的微服务
 #   ./deploy/smoke_run.sh status  - 查看当前服务的运行状态与日志位置
+#   ./deploy/smoke_run.sh check   - 检查 PID、端口、/health、NATS 与致命日志
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -23,6 +24,21 @@ done
 
 # 确保 GOCACHE 设置合理，避免在沙箱只读环境下报错
 export GOCACHE="/tmp/goshop-go-build"
+
+get_port() {
+    case "$1" in
+        *user*) echo "8101" ;;
+        *product*) echo "8102" ;;
+        *inventory*) echo "8103" ;;
+        *promotion*) echo "8104" ;;
+        *order*) echo "8105" ;;
+        *payment*) echo "8106" ;;
+        *aftersale*) echo "8107" ;;
+        *cart*) echo "8108" ;;
+        *scheduler*) echo "8109" ;;
+        *) echo "" ;;
+    esac
+}
 
 start_services() {
     echo "=== 正在启动 GoShop 所有微服务 ==="
@@ -61,21 +77,6 @@ start_services() {
     else
         echo "⚠️ 未找到 nats-server 二进制文件，跳过启动 NATS JetStream。"
     fi
-
-    get_port() {
-        case "$1" in
-            *user*) echo "8101" ;;
-            *product*) echo "8102" ;;
-            *inventory*) echo "8103" ;;
-            *promotion*) echo "8104" ;;
-            *order*) echo "8105" ;;
-            *payment*) echo "8106" ;;
-            *aftersale*) echo "8107" ;;
-            *cart*) echo "8108" ;;
-            *scheduler*) echo "8109" ;;
-            *) echo "8080" ;;
-        esac
-    }
 
     for SERVICE in "${SERVICES[@]}"; do
         PORT=$(get_port "$SERVICE")
@@ -155,6 +156,88 @@ show_status() {
     done < "${PID_FILE}"
 }
 
+check_tcp() {
+    local HOST="$1"
+    local PORT="$2"
+
+    if command -v nc >/dev/null 2>&1; then
+        nc -z "${HOST}" "${PORT}" >/dev/null 2>&1
+    else
+        (echo > "/dev/tcp/${HOST}/${PORT}") >/dev/null 2>&1
+    fi
+}
+
+check_health() {
+    local PORT="$1"
+
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "SKIP curl 未安装，跳过 /health"
+        return 0
+    fi
+
+    curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/health" >/dev/null
+}
+
+check_services() {
+    echo "=== GoShop 微服务 smoke check ==="
+    local FAIL=0
+
+    if [ ! -f "${PID_FILE}" ]; then
+        echo "FAIL 未找到 PID 记录文件 ${PID_FILE}"
+        exit 1
+    fi
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ -z "$line" ]; then continue; fi
+        SERVICE=$(echo "$line" | cut -d':' -f1)
+        PID=$(echo "$line" | cut -d':' -f2)
+        PORT=$(get_port "${SERVICE}")
+
+        if kill -0 "${PID}" 2>/dev/null; then
+            echo "OK   ${SERVICE} PID ${PID}"
+        else
+            echo "FAIL ${SERVICE} PID ${PID} 不存在"
+            FAIL=1
+        fi
+
+        if [ "${SERVICE}" = "nats-server" ]; then
+            if check_tcp 127.0.0.1 4222; then
+                echo "OK   nats-server 端口 4222"
+            else
+                echo "FAIL nats-server 端口 4222 未连通"
+                FAIL=1
+            fi
+            continue
+        fi
+
+        if [ -n "${PORT}" ]; then
+            if check_tcp 127.0.0.1 "${PORT}"; then
+                echo "OK   ${SERVICE} 端口 ${PORT}"
+            else
+                echo "FAIL ${SERVICE} 端口 ${PORT} 未连通"
+                FAIL=1
+            fi
+
+            if check_health "${PORT}"; then
+                echo "OK   ${SERVICE} /health"
+            else
+                echo "FAIL ${SERVICE} /health"
+                FAIL=1
+            fi
+        fi
+    done < "${PID_FILE}"
+
+    if [ -d "${LOG_DIR}" ] && grep -Eisn "panic|fatal|segmentation fault|address already in use|connection refused|no such file|permission denied" "${LOG_DIR}"/*.log >/tmp/goshop-smoke-log-hits 2>/dev/null; then
+        echo "FAIL 日志发现常见致命关键字:"
+        cat /tmp/goshop-smoke-log-hits
+        FAIL=1
+    else
+        echo "OK   日志未发现常见致命关键字"
+    fi
+
+    return "${FAIL}"
+}
+
 COMMAND="${1:-}"
 case "${COMMAND}" in
     start)
@@ -166,8 +249,11 @@ case "${COMMAND}" in
     status)
         show_status
         ;;
+    check)
+        check_services
+        ;;
     *)
-        echo "用法: $0 {start|stop|status}"
+        echo "用法: $0 {start|stop|status|check}"
         exit 1
         ;;
 esac

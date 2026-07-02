@@ -3,11 +3,11 @@
     admin off
 }
 
-:3233 {
+:8080 {
     encode zstd gzip
 
-    @health path /health
-    handle @health {
+    @gateway_health path /gateway-health
+    handle @gateway_health {
         respond "ok" 200
     }
 
@@ -83,6 +83,15 @@
         }
     }
 
+    @scheduler path /health /metrics
+    handle @scheduler {
+        reverse_proxy 127.0.0.1:8109 {
+            health_uri /health
+            health_interval 10s
+            health_timeout 2s
+        }
+    }
+
     @index path / /index.html
     header @index {
         Cache-Control "no-cache, no-store, must-revalidate"
@@ -99,7 +108,7 @@
 
 
     handle {
-        root * /opt/GoShop/web/dist
+        root * /opt/goshop/web/dist
         try_files {path} /index.html
         file_server
     }

@@ -11,6 +11,7 @@ Browser
 ```
 
 The server does not need public inbound 80/443 access when using Cloudflare Tunnel. Caddy listens locally and routes API paths to the service processes.
+Caddy's own lightweight probe is `/gateway-health`; `/health` is forwarded to `goshop-scheduler-service` so service JSON health checks are not hidden by the gateway.
 
 ## Files
 
@@ -34,6 +35,7 @@ go build -o /opt/goshop/bin/goshop-scheduler-service ./cmd/goshop-scheduler-serv
 ```
 
 Copy `config.yaml`, `web/dist`, `deploy/Caddyfile.microservices`, and the relevant systemd units to the target host. Update hostnames in `deploy/cloudflared/config.yml` before use.
+Use `/opt/goshop` as the deployment root; `deploy/Caddyfile.microservices` serves static files from `/opt/goshop/web/dist`.
 
 ## Local Build & Smoke Run (本地一键构建与冒烟测试)
 
@@ -61,7 +63,15 @@ Copy `config.yaml`, `web/dist`, `deploy/Caddyfile.microservices`, and the releva
    ./deploy/smoke_run.sh status
    ```
 
-4. **一键清理并停止所有微服务**：
+4. **执行最小 smoke check**：
+
+   ```bash
+   ./deploy/smoke_run.sh check
+   ```
+
+   该命令检查 PID、服务端口、各服务 `/health`、NATS `4222` 端口，以及 `logs/*.log` 中的常见致命关键字。`curl` 或 `nc` 不存在时会降级或跳过对应检查。
+
+5. **一键清理并停止所有微服务**：
 
    ```bash
    ./deploy/smoke_run.sh stop

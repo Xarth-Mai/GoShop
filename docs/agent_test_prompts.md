@@ -10,7 +10,7 @@ Tasks:
 
 1. Run `GOCACHE=/tmp/goshop-go-build go test ./...` and `npm run build` inside `web`.
 2. Use `./deploy/build.sh` to build all service binaries.
-3. Use `./deploy/smoke_run.sh start` to start NATS and all GoShop services, then check `./deploy/smoke_run.sh status`.
+3. Use `./deploy/smoke_run.sh start` to start NATS and all GoShop services, then run `./deploy/smoke_run.sh status` and `./deploy/smoke_run.sh check`.
 4. Through Caddy or direct service ports, manually verify: login as `test_user` with password `123456`, list products, add cart, checkout preview, create order, create payment, mock pay, view order detail.
 5. Stop services with `./deploy/smoke_run.sh stop`.
 
