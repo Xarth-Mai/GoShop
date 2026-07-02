@@ -62,7 +62,7 @@ bun run build
 Swagger 重新生成并清理冗余运行时代码：
 
 ```bash
-GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm -f docs/docs.go docs/swagger.json
 ```
 
 ## 修改原则
@@ -71,6 +71,7 @@ GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init
 - HTTP handler 应尽量薄，业务规则放在对应 `internal/<domain>` 服务中。
 - 涉及跨服务调用时，检查 `core.CallInternalService` 和 `handlers/internal_handlers.go`，保留本地 fallback 和幂等语义。
 - 涉及订单、支付、售后、库存时，同时考虑数据库事务、Valkey 库存、Outbox/Inbox 和 NATS JetStream 的一致性。
+- 涉及路由、中间件或停机时，同时检查单体入口 `main.go`、微服务入口 `internal/app/runtime.go`、`handlers/register.go`、`handlers/service_routes.go` 和 `deploy/Caddyfile.microservices`。
 - 修改公开 API 时，同步检查 Swagger、`README.md`、`docs/microservices.md` 和 Caddy 路由。
 - 不要把 `/api/internal/*` 作为公开 API 暴露到 Swagger。
 - 不要提交本地敏感配置；`config.yaml` 是本地运行配置，示例配置应写入 `config.example.yaml`。
@@ -91,11 +92,24 @@ cd web
 bun run build
 ```
 
-涉及微服务拆分、Caddy 路由、内部 RPC、NATS 或后台 worker 时，优先参考 `docs/agent_test_prompts.md` 中的微服务冒烟和契约测试提示。
+涉及微服务拆分、Caddy 路由、内部 RPC、NATS 或后台 worker 时，还要运行：
+
+```bash
+./deploy/build.sh
+```
+
+新增或修改公开路由后，还要重新生成 Swagger，并确认 `docs/swagger.yaml` 不包含 `/api/internal/*`。
+
+```bash
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm -f docs/docs.go docs/swagger.json
+```
+
+更多微服务冒烟和契约测试提示见 `docs/agent_test_prompts.md`。
 
 ## 前端约定
 
 - 前端位于 `web/src`，技术栈为 Vue 3 + Pinia + Vue Router + Vanilla CSS。
+- 本仓库前端命令默认使用 `bun`；不要改成 `npm`，除非用户明确要求。
 - 保持现有视觉方向中的暖乳白、珊瑚色、克制运营后台风格。
 - 不要新增营销落地页来替代实际应用界面。
 - 修改 UI 后至少运行 `bun run build`，必要时补充浏览器验证。
