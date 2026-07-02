@@ -21,14 +21,8 @@ async function getSignKey(): Promise<string> {
   return cachedSignKey
 }
 
-// Generate random Nonce strings
-function generateNonce(length: number = 18): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-  let result = ''
-  for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return result
+function generateNonce(): string {
+  return crypto.randomUUID()
 }
 
 // Calculate HMAC-SHA256 signature using browser native Web Crypto API
@@ -81,7 +75,7 @@ export async function signedFetch(path: string, options: RequestInit = {}): Prom
   // 2. Sign and Nonce Headers for POST, PUT, DELETE write operations
   if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
     const timestamp = Date.now().toString()
-    const nonce = generateNonce(20)
+    const nonce = generateNonce()
     const bodyStr = options.body ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body)) : ''
 
     // Sign message format: timestamp + nonce + path + body
