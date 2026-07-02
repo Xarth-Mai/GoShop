@@ -104,7 +104,9 @@ const handlePay = async () => {
       payHint.value = '支付单创建失败，请稍后重试'
     }
   } finally {
-    isPaying.value = false
+    if (!paymentConfirming.value) {
+      isPaying.value = false
+    }
   }
 }
 

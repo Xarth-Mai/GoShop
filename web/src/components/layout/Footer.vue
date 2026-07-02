@@ -11,6 +11,7 @@
         <p class="brand-desc">
           一个基于 Go 语言与极速 Valkey 内存锁的企业级高性能通用电商平台。
         </p>
+        <p class="footer-copyright">© 2026 GoShop. All rights reserved. Built with passion and code.</p>
       </div>
 
       <div class="footer-links-grid">
@@ -50,11 +51,6 @@
             <li><a href="#">服务条款</a></li>
           </ul>
         </div>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <div class="bottom-container">
-        <span class="copyright">© 2026 GoShop. All rights reserved. Built with passion and code.</span>
       </div>
     </div>
   </footer>
@@ -113,6 +109,13 @@
   max-width: 280px;
 }
 
+.footer-copyright {
+  font-size: 12px;
+  line-height: 1.6;
+  max-width: 280px;
+  color: var(--colors-muted-soft);
+}
+
 .footer-links-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -158,23 +161,4 @@
   text-decoration: none;
 }
 
-.footer-bottom {
-  margin-top: 48px;
-  border-top: 1px solid var(--colors-surface-dark-elevated);
-  padding-top: 24px;
-}
-
-.bottom-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 var(--spacing-lg);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.copyright {
-  font-size: 12px;
-  color: var(--colors-muted-soft);
-}
 </style>

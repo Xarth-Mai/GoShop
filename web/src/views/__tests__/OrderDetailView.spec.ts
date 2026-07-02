@@ -203,7 +203,7 @@ describe('OrderDetailView.vue', () => {
         return Promise.resolve({ ok: true } as any)
       }
       if (String(url).includes('/api/pay')) {
-        return new Promise(() => { })
+        return Promise.resolve({ ok: true } as any)
       }
       return Promise.reject(new Error('Unknown url'))
     })
@@ -214,10 +214,11 @@ describe('OrderDetailView.vue', () => {
 
     const payBtn = wrapper.findAll('button').find(btn => btn.text().includes('模拟支付'))
     await payBtn!.trigger('click')
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => setTimeout(resolve, 20))
     await wrapper.vm.$nextTick()
 
     expect(wrapper.text()).toContain('正在确认支付状态')
+    expect(wrapper.find('.btn-loading').exists()).toBe(true)
     expect(wrapper.findAll('button').some(btn => btn.attributes('disabled') !== undefined)).toBe(true)
     await payBtn!.trigger('click')
     expect(vi.mocked(signedFetch).mock.calls.filter(([url]) => String(url) === '/api/pay').length).toBe(1)
