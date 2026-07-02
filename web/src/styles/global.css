@@ -2,7 +2,9 @@
 @import './design-tokens.css';
 
 /* Base Style Resets */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -18,13 +20,19 @@ body {
   line-height: 1.5;
 }
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   color: var(--colors-ink);
   font-family: var(--font-serif);
   font-weight: 400;
 }
 
-code, pre {
+code,
+pre {
   font-family: var(--font-mono);
 }
 
@@ -55,6 +63,7 @@ button {
   letter-spacing: -1.5px;
   color: var(--colors-ink);
 }
+
 .typography-display-lg {
   font-family: var(--font-serif);
   font-size: 48px;
@@ -63,6 +72,7 @@ button {
   letter-spacing: -1px;
   color: var(--colors-ink);
 }
+
 .typography-display-md {
   font-family: var(--font-serif);
   font-size: 36px;
@@ -71,6 +81,7 @@ button {
   letter-spacing: -0.5px;
   color: var(--colors-ink);
 }
+
 .typography-display-sm {
   font-family: var(--font-serif);
   font-size: 28px;
@@ -79,6 +90,7 @@ button {
   letter-spacing: -0.3px;
   color: var(--colors-ink);
 }
+
 .typography-title-lg {
   font-family: var(--font-sans);
   font-size: 22px;
@@ -87,6 +99,7 @@ button {
   letter-spacing: 0;
   color: var(--colors-ink);
 }
+
 .typography-title-md {
   font-family: var(--font-sans);
   font-size: 18px;
@@ -95,6 +108,7 @@ button {
   letter-spacing: 0;
   color: var(--colors-ink);
 }
+
 .typography-title-sm {
   font-family: var(--font-sans);
   font-size: 16px;
@@ -103,6 +117,7 @@ button {
   letter-spacing: 0;
   color: var(--colors-ink);
 }
+
 .typography-body-md {
   font-family: var(--font-sans);
   font-size: 16px;
@@ -111,6 +126,7 @@ button {
   letter-spacing: 0;
   color: var(--colors-body);
 }
+
 .typography-body-sm {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -119,6 +135,7 @@ button {
   letter-spacing: 0;
   color: var(--colors-muted);
 }
+
 .typography-caption {
   font-family: var(--font-sans);
   font-size: 13px;
@@ -126,6 +143,7 @@ button {
   line-height: 1.4;
   letter-spacing: 0;
 }
+
 .typography-caption-uppercase {
   font-family: var(--font-sans);
   font-size: 12px;
@@ -134,6 +152,7 @@ button {
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
+
 .typography-code {
   font-family: var(--font-mono);
   font-size: 14px;
@@ -157,14 +176,17 @@ button {
   text-decoration: none;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 .btn-primary:hover {
   background-color: var(--colors-primary-active);
   text-decoration: none;
   transform: translateY(-1px);
 }
+
 .btn-primary:active {
   transform: translateY(0);
 }
+
 .btn-primary:disabled {
   background-color: var(--colors-primary-disabled);
   color: var(--colors-muted-soft);
@@ -186,6 +208,7 @@ button {
   justify-content: center;
   transition: all 0.2s ease;
 }
+
 .btn-secondary:hover {
   background-color: var(--colors-surface-soft);
   text-decoration: none;
@@ -203,6 +226,7 @@ button {
   align-items: center;
   justify-content: center;
 }
+
 .btn-secondary-on-dark:hover {
   background-color: var(--colors-surface-dark-soft);
   text-decoration: none;
@@ -237,6 +261,7 @@ button {
   padding: var(--spacing-xl);
   border: 1px solid var(--colors-hairline);
 }
+
 .card-dark {
   background-color: var(--colors-surface-dark);
   color: var(--colors-on-dark);
@@ -257,6 +282,7 @@ button {
   width: 100%;
   transition: all 0.2s ease;
 }
+
 .text-input:focus {
   border-color: var(--colors-primary);
   outline: none;

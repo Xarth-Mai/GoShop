@@ -56,7 +56,7 @@ describe('OrderListView.vue', () => {
     })
 
     const wrapper = mount(OrderListView)
-    
+
     // 等待异步数据加载
     await new Promise(resolve => setTimeout(resolve, 50))
     await wrapper.vm.$nextTick()
@@ -164,7 +164,7 @@ describe('OrderListView.vue', () => {
 
     // 模态框打开，校验并提交
     expect(wrapper.text()).toContain('申请退款售后')
-    
+
     const submitBtn = wrapper.findAll('button').find(btn => btn.text().includes('提交退款申请'))
     expect(submitBtn).toBeDefined()
     await submitBtn!.trigger('click')

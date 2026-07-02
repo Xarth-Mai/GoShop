@@ -58,7 +58,7 @@ async function calculateHMAC(secret: string, message: string): Promise<string> {
 // SignedFetch: Native fetch wrapper implementing authorization, rate limiting, sign authentication and replay protection
 export async function signedFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const authStore = useAuthStore()
-  
+
   // Clone options and headers to avoid mutations
   const headers = new Headers(options.headers || {})
   const method = (options.method || 'GET').toUpperCase()

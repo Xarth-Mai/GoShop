@@ -91,7 +91,7 @@ export const useCartStore = defineStore('cart', () => {
     } else {
       items.value.push({ ...product, quantity })
     }
-    
+
     // 勾选新加入的项
     if (!selectedSkuIDs.value.includes(product.skuId)) {
       selectedSkuIDs.value.push(product.skuId)

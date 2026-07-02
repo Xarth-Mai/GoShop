@@ -34,7 +34,7 @@ describe('OrderDetailView.vue', () => {
 
   it('renders loading state initially', async () => {
     // 阻止立即 resolve，维持 loading 状态
-    vi.mocked(signedFetch).mockImplementation(() => new Promise(() => {}))
+    vi.mocked(signedFetch).mockImplementation(() => new Promise(() => { }))
 
     const wrapper = mount(OrderDetailView)
     await wrapper.vm.$nextTick()
@@ -203,7 +203,7 @@ describe('OrderDetailView.vue', () => {
         return Promise.resolve({ ok: true } as any)
       }
       if (String(url).includes('/api/pay')) {
-        return new Promise(() => {})
+        return new Promise(() => { })
       }
       return Promise.reject(new Error('Unknown url'))
     })

@@ -89,7 +89,6 @@ func main() {
 	r.StaticFile("/favicon.ico", "./web/dist/favicon.ico")
 	r.StaticFile("/", "./web/dist/index.html")
 
-
 	// SPA 路由兜底，确保前端刷新路由不丢失
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {

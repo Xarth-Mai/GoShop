@@ -33,14 +33,14 @@ definitions:
       skuId:
         type: integer
     required:
-    - quantity
-    - skuId
+      - quantity
+      - skuId
     type: object
   checkout.Preview:
     properties:
       couponCandidates:
         items:
-          $ref: '#/definitions/checkout.CouponCandidate'
+          $ref: "#/definitions/checkout.CouponCandidate"
         type: array
       goodsDiscountAmount:
         type: integer
@@ -48,7 +48,7 @@ definitions:
         type: integer
       items:
         items:
-          $ref: '#/definitions/checkout.ItemPreview'
+          $ref: "#/definitions/checkout.ItemPreview"
         type: array
       payableAmount:
         type: integer
@@ -65,13 +65,13 @@ definitions:
         type: integer
       items:
         items:
-          $ref: '#/definitions/checkout.ItemReq'
+          $ref: "#/definitions/checkout.ItemReq"
         type: array
       userCouponId:
         type: integer
     required:
-    - addressId
-    - items
+      - addressId
+      - items
     type: object
   handlers.AddressReq:
     properties:
@@ -92,12 +92,12 @@ definitions:
       receiverPhone:
         type: string
     required:
-    - city
-    - detailAddress
-    - district
-    - province
-    - receiverName
-    - receiverPhone
+      - city
+      - detailAddress
+      - district
+      - province
+      - receiverName
+      - receiverPhone
     type: object
   handlers.AuditRefundReq:
     properties:
@@ -105,7 +105,7 @@ definitions:
         description: '"approve" 或 "reject"'
         type: string
     required:
-    - action
+      - action
     type: object
   handlers.CartSaveReq:
     properties:
@@ -114,23 +114,23 @@ definitions:
       skuId:
         type: integer
     required:
-    - quantity
-    - skuId
+      - quantity
+      - skuId
     type: object
   handlers.CartSyncReq:
     properties:
       items:
         items:
-          $ref: '#/definitions/handlers.SyncItem'
+          $ref: "#/definitions/handlers.SyncItem"
         type: array
     required:
-    - items
+      - items
     type: object
   handlers.CategoryNode:
     properties:
       children:
         items:
-          $ref: '#/definitions/handlers.CategoryNode'
+          $ref: "#/definitions/handlers.CategoryNode"
         type: array
       id:
         type: integer
@@ -147,21 +147,21 @@ definitions:
         type: integer
       items:
         items:
-          $ref: '#/definitions/handlers.OrderItemReq'
+          $ref: "#/definitions/handlers.OrderItemReq"
         type: array
       userCouponId:
         description: 可选
         type: integer
     required:
-    - addressId
-    - items
+      - addressId
+      - items
     type: object
   handlers.CreatePaymentReq:
     properties:
       orderId:
         type: string
     required:
-    - orderId
+      - orderId
     type: object
   handlers.CreateReviewRequest:
     properties:
@@ -177,9 +177,9 @@ definitions:
       skuId:
         type: integer
     required:
-    - orderId
-    - rating
-    - skuId
+      - orderId
+      - rating
+      - skuId
     type: object
   handlers.LoginReq:
     properties:
@@ -188,8 +188,8 @@ definitions:
       username:
         type: string
     required:
-    - password
-    - username
+      - password
+      - username
     type: object
   handlers.MockPaymentCallbackReq:
     properties:
@@ -206,7 +206,7 @@ definitions:
       status:
         type: string
     required:
-    - amount
+      - amount
     type: object
   handlers.OrderItemReq:
     properties:
@@ -215,29 +215,29 @@ definitions:
       skuId:
         type: integer
     required:
-    - quantity
-    - skuId
+      - quantity
+      - skuId
     type: object
   handlers.PayReq:
     properties:
       orderId:
         type: string
     required:
-    - orderId
+      - orderId
     type: object
   handlers.ReceiveCouponReq:
     properties:
       couponId:
         type: integer
     required:
-    - couponId
+      - couponId
     type: object
   handlers.RefreshReq:
     properties:
       refreshToken:
         type: string
     required:
-    - refreshToken
+      - refreshToken
     type: object
   handlers.RefundItemReq:
     properties:
@@ -246,14 +246,14 @@ definitions:
       quantity:
         type: integer
     required:
-    - orderItemId
-    - quantity
+      - orderItemId
+      - quantity
     type: object
   handlers.RefundReq:
     properties:
       items:
         items:
-          $ref: '#/definitions/handlers.RefundItemReq'
+          $ref: "#/definitions/handlers.RefundItemReq"
         type: array
       refundProof:
         type: string
@@ -262,7 +262,7 @@ definitions:
       type:
         type: integer
     required:
-    - refundReason
+      - refundReason
     type: object
   handlers.RegisterReq:
     properties:
@@ -273,8 +273,8 @@ definitions:
       username:
         type: string
     required:
-    - password
-    - username
+      - password
+      - username
     type: object
   handlers.SyncItem:
     properties:
@@ -283,8 +283,8 @@ definitions:
       skuId:
         type: integer
     required:
-    - quantity
-    - skuId
+      - quantity
+      - skuId
     type: object
   models.Address:
     properties:
@@ -344,7 +344,7 @@ definitions:
         type: string
       items:
         items:
-          $ref: '#/definitions/models.AfterSaleItem'
+          $ref: "#/definitions/models.AfterSaleItem"
         type: array
       orderId:
         type: string
@@ -404,7 +404,7 @@ definitions:
       totalStock:
         type: integer
       type:
-        description: '1: 满减, 2: 折扣, 3: 无门槛'
+        description: "1: 满减, 2: 折扣, 3: 无门槛"
         type: integer
       updatedAt:
         type: string
@@ -455,7 +455,7 @@ definitions:
       items:
         description: 订单子项
         items:
-          $ref: '#/definitions/models.OrderItem'
+          $ref: "#/definitions/models.OrderItem"
         type: array
       payExpireAt:
         type: string
@@ -484,7 +484,7 @@ definitions:
         description: 运费（分）
         type: integer
       status:
-        description: '10: 待支付, 20: 已支付, 60: 已取消, 110: 申请退款中, 120: 已退款, 130: 退款被拒绝'
+        description: "10: 待支付, 20: 已支付, 60: 已取消, 110: 申请退款中, 120: 已退款, 130: 退款被拒绝"
         type: integer
       taxDiscountAmount:
         type: integer
@@ -530,7 +530,7 @@ definitions:
         type: integer
       sku:
         allOf:
-        - $ref: '#/definitions/models.Sku'
+          - $ref: "#/definitions/models.Sku"
         description: 关联 SKU
       skuId:
         type: integer
@@ -660,10 +660,10 @@ definitions:
         type: string
       skus:
         items:
-          $ref: '#/definitions/models.Sku'
+          $ref: "#/definitions/models.Sku"
         type: array
       status:
-        description: '1: 上架, 2: 下架'
+        description: "1: 上架, 2: 下架"
         type: integer
       subtitle:
         type: string
@@ -674,7 +674,7 @@ definitions:
     properties:
       coupon:
         allOf:
-        - $ref: '#/definitions/models.Coupon'
+          - $ref: "#/definitions/models.Coupon"
         description: 关联卡券基本信息
       couponId:
         type: integer
@@ -687,7 +687,7 @@ definitions:
       lockedOrderId:
         type: string
       status:
-        description: '0: 可用, 1: 已使用, 2: 已过期, 3: 已锁定'
+        description: "0: 可用, 1: 已使用, 2: 已过期, 3: 已锁定"
         type: integer
       updatedAt:
         type: string
@@ -700,23 +700,23 @@ definitions:
     properties:
       afterSales:
         items:
-          $ref: '#/definitions/models.AfterSaleOrder'
+          $ref: "#/definitions/models.AfterSaleOrder"
         type: array
       order:
-        $ref: '#/definitions/models.Order'
+        $ref: "#/definitions/models.Order"
       paymentOrder:
-        $ref: '#/definitions/models.PaymentOrder'
+        $ref: "#/definitions/models.PaymentOrder"
       refundOrders:
         items:
-          $ref: '#/definitions/models.RefundOrder'
+          $ref: "#/definitions/models.RefundOrder"
         type: array
       reservations:
         items:
-          $ref: '#/definitions/models.InventoryReservation'
+          $ref: "#/definitions/models.InventoryReservation"
         type: array
       stateLogs:
         items:
-          $ref: '#/definitions/models.OrderStateLog'
+          $ref: "#/definitions/models.OrderStateLog"
         type: array
     type: object
 host: localhost:3233
@@ -729,29 +729,29 @@ paths:
   /api/addresses:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.Address'
+              $ref: "#/definitions/models.Address"
             type: array
       summary: 获取收货地址
       tags:
-      - user
+        - user
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 地址参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.AddressReq'
+        - description: 地址参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.AddressReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -760,17 +760,17 @@ paths:
             type: object
       summary: 保存收货地址
       tags:
-      - user
+        - user
   /api/addresses/{id}:
     delete:
       parameters:
-      - description: 地址 ID
-        in: path
-        name: id
-        required: true
-        type: integer
+        - description: 地址 ID
+          in: path
+          name: id
+          required: true
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -779,17 +779,17 @@ paths:
             type: object
       summary: 删除收货地址
       tags:
-      - user
+        - user
   /api/addresses/{id}/default:
     put:
       parameters:
-      - description: 地址 ID
-        in: path
-        name: id
-        required: true
-        type: integer
+        - description: 地址 ID
+          in: path
+          name: id
+          required: true
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -798,11 +798,11 @@ paths:
             type: object
       summary: 设置默认地址
       tags:
-      - user
+        - user
   /api/admin/dashboard/stats:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -811,11 +811,11 @@ paths:
             type: object
       summary: 获取后台数据看板
       tags:
-      - admin
+        - admin
   /api/admin/finance/reconciliation:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -824,25 +824,25 @@ paths:
             type: object
       summary: 获取内部财务对账流水
       tags:
-      - admin
+        - admin
   /api/admin/orders/{id}/refund/audit:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 订单 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 审核参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.AuditRefundReq'
+        - description: 订单 ID
+          in: path
+          name: id
+          required: true
+          type: string
+        - description: 审核参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.AuditRefundReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -851,20 +851,20 @@ paths:
             type: object
       summary: 审核售后退款
       tags:
-      - aftersale
+        - aftersale
   /api/admin/reviews:
     get:
       parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 每页数量
-        in: query
-        name: pageSize
-        type: integer
+        - description: 页码
+          in: query
+          name: page
+          type: integer
+        - description: 每页数量
+          in: query
+          name: pageSize
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -873,17 +873,17 @@ paths:
             type: object
       summary: 后台获取商品评价
       tags:
-      - admin
+        - admin
   /api/admin/reviews/{id}:
     delete:
       parameters:
-      - description: 评价 ID
-        in: path
-        name: id
-        required: true
-        type: integer
+        - description: 评价 ID
+          in: path
+          name: id
+          required: true
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -892,20 +892,20 @@ paths:
             type: object
       summary: 后台屏蔽商品评价
       tags:
-      - admin
+        - admin
   /api/auth/login:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 登录参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.LoginReq'
+        - description: 登录参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.LoginReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -919,20 +919,20 @@ paths:
             type: object
       summary: 用户登录
       tags:
-      - auth
+        - auth
   /api/auth/refresh:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 刷新参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.RefreshReq'
+        - description: 刷新参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.RefreshReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -946,20 +946,20 @@ paths:
             type: object
       summary: 刷新 access token
       tags:
-      - auth
+        - auth
   /api/auth/register:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 注册参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.RegisterReq'
+        - description: 注册参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.RegisterReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -973,11 +973,11 @@ paths:
             type: object
       summary: 用户注册
       tags:
-      - auth
+        - auth
   /api/auth/sign-key:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -986,11 +986,11 @@ paths:
             type: object
       summary: 获取请求签名 key
       tags:
-      - auth
+        - auth
   /api/cart:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1001,19 +1001,19 @@ paths:
             type: array
       summary: 获取购物车
       tags:
-      - cart
+        - cart
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 购物车项
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.CartSaveReq'
+        - description: 购物车项
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.CartSaveReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1022,17 +1022,17 @@ paths:
             type: object
       summary: 添加或更新购物车
       tags:
-      - cart
+        - cart
   /api/cart/{skuId}:
     delete:
       parameters:
-      - description: SKU ID
-        in: path
-        name: skuId
-        required: true
-        type: integer
+        - description: SKU ID
+          in: path
+          name: skuId
+          required: true
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1041,20 +1041,20 @@ paths:
             type: object
       summary: 删除购物车项
       tags:
-      - cart
+        - cart
   /api/cart/sync:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 同步项
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.CartSyncReq'
+        - description: 同步项
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.CartSyncReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1063,53 +1063,53 @@ paths:
             type: object
       summary: 同步购物车
       tags:
-      - cart
+        - cart
   /api/categories:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.Category'
+              $ref: "#/definitions/models.Category"
             type: array
       summary: 获取商品分类
       tags:
-      - product
+        - product
   /api/categories/tree:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/handlers.CategoryNode'
+              $ref: "#/definitions/handlers.CategoryNode"
             type: array
       summary: 获取树形商品分类
       tags:
-      - product
+        - product
   /api/checkout/preview:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 试算参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/checkout.PreviewRequest'
+        - description: 试算参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/checkout.PreviewRequest"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/checkout.Preview'
+            $ref: "#/definitions/checkout.Preview"
         "400":
           description: Bad Request
           schema:
@@ -1117,52 +1117,52 @@ paths:
             type: object
       summary: 结算试算
       tags:
-      - order
+        - order
   /api/coupons:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.Coupon'
+              $ref: "#/definitions/models.Coupon"
             type: array
       summary: 获取可领取优惠券
       tags:
-      - promotion
+        - promotion
   /api/orders:
     get:
       parameters:
-      - description: 订单状态
-        in: query
-        name: status
-        type: integer
+        - description: 订单状态
+          in: query
+          name: status
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.Order'
+              $ref: "#/definitions/models.Order"
             type: array
       summary: 查询订单列表
       tags:
-      - order
+        - order
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 下单参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.CreateOrderReq'
+        - description: 下单参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.CreateOrderReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1176,43 +1176,43 @@ paths:
             type: object
       summary: 创建订单
       tags:
-      - order
+        - order
   /api/orders/{id}:
     get:
       parameters:
-      - description: 订单 ID
-        in: path
-        name: id
-        required: true
-        type: string
+        - description: 订单 ID
+          in: path
+          name: id
+          required: true
+          type: string
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/order.Detail'
+            $ref: "#/definitions/order.Detail"
       summary: 查询订单详情
       tags:
-      - order
+        - order
   /api/orders/{id}/refund:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 订单 ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 退款参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.RefundReq'
+        - description: 订单 ID
+          in: path
+          name: id
+          required: true
+          type: string
+        - description: 退款参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.RefundReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1221,20 +1221,20 @@ paths:
             type: object
       summary: 申请售后退款
       tags:
-      - aftersale
+        - aftersale
   /api/pay:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 支付参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.PayReq'
+        - description: 支付参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.PayReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1243,20 +1243,20 @@ paths:
             type: object
       summary: 模拟支付订单
       tags:
-      - payment
+        - payment
   /api/payments:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 支付单参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.CreatePaymentReq'
+        - description: 支付单参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.CreatePaymentReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1265,38 +1265,38 @@ paths:
             type: object
       summary: 创建支付单
       tags:
-      - payment
+        - payment
   /api/payments/{id}:
     get:
       parameters:
-      - description: 支付单 ID
-        in: path
-        name: id
-        required: true
-        type: string
+        - description: 支付单 ID
+          in: path
+          name: id
+          required: true
+          type: string
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.PaymentOrder'
+            $ref: "#/definitions/models.PaymentOrder"
       summary: 查询支付单
       tags:
-      - payment
+        - payment
   /api/payments/callback/mock:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 回调参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.MockPaymentCallbackReq'
+        - description: 回调参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.MockPaymentCallbackReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1305,28 +1305,28 @@ paths:
             type: object
       summary: 模拟支付回调
       tags:
-      - payment
+        - payment
   /api/products:
     get:
       parameters:
-      - description: 分类 ID
-        in: query
-        name: categoryId
-        type: integer
-      - description: 搜索关键词
-        in: query
-        name: keyword
-        type: string
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 每页数量
-        in: query
-        name: pageSize
-        type: integer
+        - description: 分类 ID
+          in: query
+          name: categoryId
+          type: integer
+        - description: 搜索关键词
+          in: query
+          name: keyword
+          type: string
+        - description: 页码
+          in: query
+          name: page
+          type: integer
+        - description: 每页数量
+          in: query
+          name: pageSize
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1335,22 +1335,22 @@ paths:
             type: object
       summary: 分页查询商品
       tags:
-      - product
+        - product
   /api/products/{id}:
     get:
       parameters:
-      - description: SPU ID
-        in: path
-        name: id
-        required: true
-        type: integer
+        - description: SPU ID
+          in: path
+          name: id
+          required: true
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.Spu'
+            $ref: "#/definitions/models.Spu"
         "404":
           description: Not Found
           schema:
@@ -1358,25 +1358,25 @@ paths:
             type: object
       summary: 查询商品详情
       tags:
-      - product
+        - product
   /api/products/{id}/reviews:
     get:
       parameters:
-      - description: SPU ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 每页数量
-        in: query
-        name: pageSize
-        type: integer
+        - description: SPU ID
+          in: path
+          name: id
+          required: true
+          type: integer
+        - description: 页码
+          in: query
+          name: page
+          type: integer
+        - description: 每页数量
+          in: query
+          name: pageSize
+          type: integer
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1385,20 +1385,20 @@ paths:
             type: object
       summary: 获取商品评价列表
       tags:
-      - review
+        - review
   /api/reviews:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 评价参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.CreateReviewRequest'
+        - description: 评价参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.CreateReviewRequest"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1407,11 +1407,11 @@ paths:
             type: object
       summary: 创建商品评价
       tags:
-      - review
+        - review
   /api/seckill:
     post:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1420,34 +1420,34 @@ paths:
             type: object
       summary: 秒杀下单
       tags:
-      - order
+        - order
   /api/user-coupons:
     get:
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.UserCoupon'
+              $ref: "#/definitions/models.UserCoupon"
             type: array
       summary: 获取我的优惠券
       tags:
-      - promotion
+        - promotion
   /api/user-coupons/receive:
     post:
       consumes:
-      - application/json
+        - application/json
       parameters:
-      - description: 领取参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.ReceiveCouponReq'
+        - description: 领取参数
+          in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/handlers.ReceiveCouponReq"
       produces:
-      - application/json
+        - application/json
       responses:
         "200":
           description: OK
@@ -1456,5 +1456,5 @@ paths:
             type: object
       summary: 领取优惠券
       tags:
-      - promotion
+        - promotion
 swagger: "2.0"
