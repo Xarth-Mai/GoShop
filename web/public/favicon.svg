@@ -1,15 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <defs>
     <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ff7a59" />
-      <stop offset="100%" stop-color="#ff4e50" />
+      <stop offset="0%" stop-color="#cc785c" />
+      <stop offset="100%" stop-color="#a9583e" />
     </linearGradient>
     <filter id="f" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#ff4e50" flood-opacity="0.35" />
+      <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#a9583e" flood-opacity="0.25" />
     </filter>
   </defs>
-  <!-- Background card -->
-  <rect width="24" height="24" rx="5" fill="#1b1c1e" />
-  <!-- Original Spike Mark path from TopNav -->
+  <!-- Light sand background matching the app canvas -->
+  <rect width="24" height="24" rx="5" fill="#faf9f5" />
+  <rect x="0.5" y="0.5" width="23" height="23" rx="4.5" fill="none" stroke="#e6dfd8" />
+  <!-- Spike mark using the app orange primary colors -->
   <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2Z" fill="url(#g)" filter="url(#f)" />
 </svg>
