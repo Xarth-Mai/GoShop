@@ -171,4 +171,55 @@ describe('OrderDetailView.vue', () => {
     expect(signedFetch).toHaveBeenCalledWith('/api/payments', expect.objectContaining({ method: 'POST' }))
     expect(signedFetch).toHaveBeenCalledWith('/api/pay', expect.objectContaining({ method: 'POST' }))
   })
+
+  it('keeps payment disabled while confirmation is pending', async () => {
+    const mockDetailPending = {
+      order: {
+        id: 'order_det_001',
+        status: 10,
+        payExpireAt: new Date(Date.now() + 300 * 1000).toISOString(),
+        goodsOriginAmount: 10000,
+        goodsDiscountAmount: 0,
+        shippingFee: 0,
+        taxFee: 0,
+        totalAmount: 10000,
+        items: []
+      },
+      paymentOrder: null,
+      stateLogs: [],
+      afterSales: [],
+      refundOrders: [],
+      reservations: []
+    }
+
+    vi.mocked(signedFetch).mockImplementation((url) => {
+      if (String(url).includes('/api/orders/order_det_001')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockDetailPending)
+        } as any)
+      }
+      if (String(url).includes('/api/payments')) {
+        return Promise.resolve({ ok: true } as any)
+      }
+      if (String(url).includes('/api/pay')) {
+        return new Promise(() => {})
+      }
+      return Promise.reject(new Error('Unknown url'))
+    })
+
+    const wrapper = mount(OrderDetailView)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    const payBtn = wrapper.findAll('button').find(btn => btn.text().includes('模拟支付'))
+    await payBtn!.trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('正在确认支付状态')
+    expect(wrapper.findAll('button').some(btn => btn.attributes('disabled') !== undefined)).toBe(true)
+    await payBtn!.trigger('click')
+    expect(vi.mocked(signedFetch).mock.calls.filter(([url]) => String(url) === '/api/pay').length).toBe(1)
+  })
 })

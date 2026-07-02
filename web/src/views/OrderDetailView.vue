@@ -12,12 +12,11 @@ const router = useRouter()
 const detail = ref<any | null>(null)
 const loading = ref(true)
 const isPaying = ref(false)
-const isPaymentSettling = ref(false)
+const paymentConfirming = ref(false)
+const payHint = ref('')
 const nowTime = ref(Date.now())
 let clockTimer: any = null
-
-const PAYMENT_SETTLE_POLL_ATTEMPTS = 12
-const PAYMENT_SETTLE_POLL_INTERVAL_MS = 1500
+let confirmTimer: any = null
 
 const orderId = computed(() => String(route.params.id || ''))
 const order = computed(() => detail.value?.order)
@@ -44,63 +43,66 @@ const remainingSeconds = computed(() => {
   return Math.max(0, Math.ceil((new Date(order.value.payExpireAt).getTime() - nowTime.value) / 1000))
 })
 
-const payActionLocked = computed(() => isPaying.value || isPaymentSettling.value)
-
 const money = (value?: number) => `¥${(((value || 0) / 100).toFixed(2))}`
-const sleep = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms))
 
 const fetchDetail = async (silent = false) => {
-  if (!orderId.value) return false
+  if (!orderId.value) return
   if (!silent) loading.value = true
   try {
     const res = await signedFetch(`/api/orders/${orderId.value}`)
     if (res.ok) {
       detail.value = await res.json()
-      return true
+      if (order.value?.status !== 10) {
+        paymentConfirming.value = false
+        payHint.value = ''
+        if (confirmTimer) clearInterval(confirmTimer)
+        confirmTimer = null
+      }
     }
-    return false
   } finally {
     if (!silent) loading.value = false
   }
 }
 
-const refreshUntilPaymentSettled = async () => {
-  for (let attempt = 0; attempt < PAYMENT_SETTLE_POLL_ATTEMPTS; attempt += 1) {
-    await fetchDetail(true)
-
-    if (!order.value || order.value.status !== 10) {
-      return
-    }
-
-    if (attempt < PAYMENT_SETTLE_POLL_ATTEMPTS - 1) {
-      await sleep(PAYMENT_SETTLE_POLL_INTERVAL_MS)
-    }
+const startPaymentConfirming = () => {
+  paymentConfirming.value = true
+  payHint.value = '正在确认支付状态，请勿重复提交'
+  if (!confirmTimer) {
+    confirmTimer = setInterval(() => fetchDetail(true), 2500)
   }
 }
 
 const handlePay = async () => {
-  if (!order.value || payActionLocked.value) return
-
-  const payingOrderId = order.value.id
+  if (!order.value || isPaying.value || paymentConfirming.value) return
   isPaying.value = true
-  isPaymentSettling.value = true
-
+  payHint.value = ''
+  let payRequested = false
   try {
     const paymentRes = await signedFetch('/api/payments', {
       method: 'POST',
-      body: JSON.stringify({ orderId: payingOrderId })
+      body: JSON.stringify({ orderId: order.value.id })
     })
-
-    if (paymentRes.ok) {
-      await signedFetch('/api/pay', {
-        method: 'POST',
-        body: JSON.stringify({ orderId: payingOrderId })
-      })
+    if (!paymentRes.ok) {
+      await fetchDetail(true)
+      return
+    }
+    startPaymentConfirming()
+    payRequested = true
+    const res = await signedFetch('/api/pay', {
+      method: 'POST',
+      body: JSON.stringify({ orderId: order.value.id })
+    })
+    if (res.ok) {
+      await fetchDetail(true)
+    }
+  } catch {
+    if (payRequested) {
+      startPaymentConfirming()
+    } else {
+      payHint.value = '支付单创建失败，请稍后重试'
     }
   } finally {
     isPaying.value = false
-    await refreshUntilPaymentSettled()
-    isPaymentSettling.value = false
   }
 }
 
@@ -113,6 +115,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer)
+  if (confirmTimer) clearInterval(confirmTimer)
 })
 </script>
 
@@ -184,10 +187,9 @@ onUnmounted(() => {
 
           <div v-if="order.status === 10" class="pay-box">
             <span>剩余 {{ remainingSeconds }} 秒</span>
-            <Button :loading="payActionLocked" :disabled="remainingSeconds <= 0 || payActionLocked" @click="handlePay" variant="primary">
-              {{ isPaymentSettling ? '确认支付结果中...' : '模拟支付' }}
-            </Button>
+            <Button :loading="isPaying" :disabled="remainingSeconds <= 0 || paymentConfirming" @click="handlePay" variant="primary">模拟支付</Button>
           </div>
+          <div v-if="payHint" class="pay-hint">{{ payHint }}</div>
         </Card>
 
         <Card variant="cream" class="detail-card">
@@ -311,6 +313,13 @@ onUnmounted(() => {
 
 .pay-box {
   margin-top: var(--spacing-md);
+}
+
+.pay-hint {
+  margin-top: var(--spacing-xs);
+  font-size: 13px;
+  color: var(--colors-muted);
+  text-align: right;
 }
 
 .timeline-row {

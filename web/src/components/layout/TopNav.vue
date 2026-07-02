@@ -33,6 +33,7 @@ const handleLogout = () => {
       <nav class="nav-menu">
         <router-link to="/" class="nav-link" active-class="active">首页</router-link>
         <router-link to="/orders" class="nav-link" active-class="active" v-if="isLoggedIn">我的订单</router-link>
+        <router-link to="/admin" class="nav-link" active-class="active" v-if="authStore.isAdmin">后台</router-link>
       </nav>
 
       <!-- Action Items -->

@@ -163,13 +163,16 @@ describe('OrderListView.vue', () => {
     await refundBtn!.trigger('click')
 
     // 模态框打开，校验并提交
-    expect((wrapper.vm as any).showRefundDialog).toBe(true)
+    expect(wrapper.text()).toContain('申请退款售后')
     
-    // 触发 submitRefund
-    await (wrapper.vm as any).submitRefund()
+    const submitBtn = wrapper.findAll('button').find(btn => btn.text().includes('提交退款申请'))
+    expect(submitBtn).toBeDefined()
+    await submitBtn!.trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
 
     // 确认关闭模态框并发出请求
-    expect((wrapper.vm as any).showRefundDialog).toBe(false)
+    expect(wrapper.text()).not.toContain('申请退款售后')
     expect(signedFetch).toHaveBeenCalledWith(
       '/api/orders/order_refund_123/refund',
       expect.objectContaining({ method: 'POST' })

@@ -8,6 +8,7 @@ import LoginView from '../views/LoginView.vue'
 import RegisterView from '../views/RegisterView.vue'
 import OrderListView from '../views/OrderListView.vue'
 import OrderDetailView from '../views/OrderDetailView.vue'
+import AdminView from '../views/AdminView.vue'
 import { useAuthStore } from '../stores/auth'
 
 const routes = [
@@ -60,6 +61,24 @@ const routes = [
     path: '/register',
     name: 'Register',
     component: RegisterView
+  },
+  {
+    path: '/admin/login',
+    name: 'AdminLogin',
+    component: LoginView
+  },
+  {
+    path: '/admin',
+    redirect: '/admin/dashboard',
+    component: AdminView,
+    meta: { requiresAuth: true, requiresAdmin: true },
+    children: [
+      { path: 'dashboard', name: 'AdminDashboard', component: AdminView },
+      { path: 'products', name: 'AdminProducts', component: AdminView },
+      { path: 'orders', name: 'AdminOrders', component: AdminView },
+      { path: 'users', name: 'AdminUsers', component: AdminView },
+      { path: 'settings', name: 'AdminSettings', component: AdminView }
+    ]
   }
 ]
 
@@ -75,7 +94,9 @@ const router = createRouter({
 router.beforeEach((to, _from, next) => {
   const authStore = useAuthStore()
   if (to.meta.requiresAuth && !authStore.isLoggedIn) {
-    next({ name: 'Login', query: { redirect: to.fullPath } })
+    next({ name: to.meta.requiresAdmin ? 'AdminLogin' : 'Login', query: { redirect: to.fullPath } })
+  } else if (to.meta.requiresAdmin && !authStore.isAdmin) {
+    next({ name: 'Home' })
   } else {
     next()
   }
