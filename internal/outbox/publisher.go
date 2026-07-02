@@ -63,7 +63,7 @@ func (p Publisher) PublishPending(ctx context.Context, limit int) error {
 			if p.Logger != nil {
 				p.Logger.Warn("outbox event publish failed", zap.String("event_id", event.EventID), zap.Error(err))
 			}
-			if updateErr := p.markFailed(event.ID); updateErr != nil {
+			if updateErr := p.markFailed(event.ID, err.Error()); updateErr != nil {
 				return updateErr
 			}
 			continue
@@ -104,18 +104,22 @@ func (p Publisher) markSent(id uint) error {
 	return p.DB.Model(&models.OutboxEvent{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
-			"status":     models.OutboxStatusSent,
-			"updated_at": now,
+			"status":        models.OutboxStatusSent,
+			"processed_at":  &now,
+			"error_message": "",
+			"updated_at":    now,
 		}).Error
 }
 
-func (p Publisher) markFailed(id uint) error {
+func (p Publisher) markFailed(id uint, errMsg string) error {
 	now := time.Now()
 	return p.DB.Model(&models.OutboxEvent{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
 			"retry_count":   gorm.Expr("retry_count + 1"),
 			"next_retry_at": now.Add(30 * time.Second),
+			"error_message": errMsg,
+			"processed_at":  &now,
 			"updated_at":    now,
 		}).Error
 }

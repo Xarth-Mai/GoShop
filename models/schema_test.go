@@ -14,12 +14,12 @@ func TestInitSQLContainsM0RuntimeSchema(t *testing.T) {
 	sql := string(raw)
 	for _, want := range []string{
 		"CREATE TABLE IF NOT EXISTS outbox_events",
-		"CONSTRAINT idx_outbox_events_event_id UNIQUE (event_id)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_events_event_id ON outbox_events(event_id)",
 		"CREATE TABLE IF NOT EXISTS inbox_events",
-		"CONSTRAINT idx_payment_orders_idempotency_key UNIQUE (idempotency_key)",
-		"CONSTRAINT idx_refund_orders_idempotency_key UNIQUE (idempotency_key)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_orders_idempotency_key ON payment_orders(idempotency_key)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_orders_idempotency_key ON refund_orders(idempotency_key)",
 		"CONSTRAINT idx_inventory_reservations_order_sku UNIQUE (order_id, sku_id)",
-		"CONSTRAINT idx_dead_letter_orders_order_id UNIQUE (order_id)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS idx_dead_letter_orders_order_id ON dead_letter_orders(order_id)",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Fatalf("init.sql missing %q", want)

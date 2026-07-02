@@ -1,0 +1,149 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend_frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Go test
+        run: |
+          export GOCACHE=/tmp/goshop-go-build
+          go test ./...
+
+      - name: Go build
+        run: |
+          export GOCACHE=/tmp/goshop-go-build
+          go build ./...
+
+      - name: Install frontend deps
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Frontend build
+        working-directory: web
+        run: npm run build
+
+  microservice_smoke:
+    needs: backend_frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client jq netcat-openbsd
+
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name goshop-postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=goshop \
+            -p 5432:5432 \
+            postgres:16-alpine
+
+      - name: Start Valkey
+        run: |
+          docker run -d --name goshop-valkey \
+            -p 6379:6379 \
+            valkey/valkey:8-alpine
+
+      - name: Start NATS JetStream
+        run: |
+          docker run -d --name goshop-nats \
+            -p 4222:4222 \
+            nats:2.10-alpine \
+            -js
+
+      - name: Wait for dependencies
+        run: |
+          for i in $(seq 1 60); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          for i in $(seq 1 60); do
+            if nc -z 127.0.0.1 6379; then
+              break
+            fi
+            sleep 1
+          done
+          for i in $(seq 1 60); do
+            if nc -z 127.0.0.1 4222; then
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Prepare config and schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          cp config.example.yaml config.yaml
+          psql -h 127.0.0.1 -U postgres -d goshop -f init.sql
+
+      - name: Build microservices
+        run: |
+          chmod +x deploy/build.sh deploy/smoke_run.sh
+          ./deploy/build.sh
+
+      - name: Start microservices
+        run: ./deploy/smoke_run.sh start
+
+      - name: Check microservices
+        run: ./deploy/smoke_run.sh check
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          echo "=== logs ==="
+          ls -lah logs || true
+          for f in logs/*.log; do
+            echo "----- $f -----"
+            tail -n 200 "$f" || true
+          done
+
+      - name: Stop microservices
+        if: always()
+        run: ./deploy/smoke_run.sh stop || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: goshop-logs
+          path: logs/
+          if-no-files-found: ignore

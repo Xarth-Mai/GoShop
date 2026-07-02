@@ -69,36 +69,29 @@
 
 ## 🚀 极速本地启动 (Quick Start)
 
-本项目设计为开箱即用，方便进行本地调试与代码审查。
+本项目设计为一键拉起与开箱即用，方便进行本地调试与代码审查。
 
-### 1. 环境准备
+### 1. 环境准备与依赖一键启动
 
-请确保你的本地机器或服务器已安装以下基础组件：
+我们提供了一键拉起本地开发依赖的 bootstrap 脚本（支持 Docker 并提供本地降级提示）：
 
+```bash
+# 自动检测/启动 PostgreSQL、Valkey、NATS 并导入 init.sql 初始化数据库表结构与配置
+bash scripts/bootstrap_local_env.sh
+```
+
+如果你的本地环境没有 Docker 或希望手动运行底层组件，请确保安装并启动以下服务：
 * Go 1.20 或更高版本
-* PostgreSQL
-* Valkey (或 Redis 7.0+)
+* PostgreSQL (默认端口: 5432, 库名: goshop, 用户密码: postgres/postgres)
+* Valkey 或 Redis 7.0+ (默认端口: 6379)
+* NATS JetStream (默认端口: 4222，启动需带 -js 参数开启 JetStream)
 
-### 2. 数据库初始化
+### 2. 数据库与配置调整 (可选)
 
-1. 在 PostgreSQL 中创建一个空数据库（如命名为 `goshop`）。
-2. 导入项目根目录下的初始化 SQL 文件：
+一键启动脚本已将 `init.sql` 导入，并默认基于 `config.example.yaml` 复制生成了 `config.yaml`。
+如果你需要手动修改数据库连接参数，请直接编辑项目根目录下的 `config.yaml`。
 
-```bash
-psql -U your_username -d goshop -f init.sql
-
-```
-
-### 3. 修改配置
-
-复制一份示例配置文件，并根据你的本地环境修改数据库和 Valkey 的连接信息：
-
-```bash
-cp config.example.yaml config.yaml
-
-```
-
-### 4. 运行服务
+### 3. 运行服务
 
 由于本项目已实现**单端口统一托管模式**，启动服务前需要先将前端项目编译打包至 `web/dist`（Gin 会自动静态托管该目录）：
 
@@ -123,7 +116,7 @@ cp config.example.yaml config.yaml
 直接打开浏览器访问以下地址，即可同时访问完整的 API 与前端控制台：
 👉 **[http://localhost:3233](https://shop.lzzz.ink)**
 
-### 5. 微服务过渡形态
+### 4. 微服务过渡形态
 
 为了平滑演进并降低单体拆分风险，本项目提供了一种单仓库、多进程的微服务过渡运行形态。
 

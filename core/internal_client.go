@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,10 @@ var InternalToken = "goshop_internal_communication_secret_token"
 // CallInternalService 对指定的内部微服务发起同步 HTTP 通信
 // 具备自愈降级机制：如果目标网络未就绪（如单体运行/单测未启动其它进程），将自动使用当前传入的 db 连接回退本地 DB 操作，100% 保证开发与测试畅通。
 func CallInternalService(db *gorm.DB, targetPort int, method, path string, reqBody interface{}, respDest interface{}) error {
+	if os.Getenv("GOSHOP_FORCE_INTERNAL_FALLBACK") == "1" {
+		return fallbackLocal(db, targetPort, method, path, reqBody, respDest)
+	}
+
 	url := fmt.Sprintf("http://127.0.0.1:%d%s", targetPort, path)
 
 	var req *http.Request

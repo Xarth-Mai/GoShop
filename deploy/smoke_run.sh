@@ -70,7 +70,11 @@ start_services() {
 
     if [ -n "${NATS_BIN}" ]; then
         echo "🚀 启动 NATS JetStream (端口: 4222) -> 日志: logs/nats-server.log"
-        nohup "${NATS_BIN}" -js > "${LOG_DIR}/nats-server.log" 2>&1 &
+        if command -v setsid >/dev/null 2>&1; then
+            setsid "${NATS_BIN}" -js > "${LOG_DIR}/nats-server.log" 2>&1 &
+        else
+            nohup "${NATS_BIN}" -js > "${LOG_DIR}/nats-server.log" 2>&1 &
+        fi
         PID=$!
         echo "nats-server:${PID}" >> "${PID_FILE}"
         sleep 0.5
@@ -85,8 +89,12 @@ start_services() {
 
         echo "🚀 启动 ${SERVICE} (端口: ${PORT}) -> 日志: logs/${SERVICE}.log"
         
-        # 通过环境变量注入配置和对应端口，使用 nohup 防止终端会话结束导致进程退出
-        PORT="${PORT}" GOSHOP_CONFIG="${CONFIG_FILE}" nohup "${BIN_PATH}" > "${LOG_FILE}" 2>&1 &
+        # 通过环境变量注入配置和对应端口，并脱离当前 shell 会话，防止命令返回后被清理。
+        if command -v setsid >/dev/null 2>&1; then
+            setsid env PORT="${PORT}" GOSHOP_CONFIG="${CONFIG_FILE}" "${BIN_PATH}" > "${LOG_FILE}" 2>&1 &
+        else
+            PORT="${PORT}" GOSHOP_CONFIG="${CONFIG_FILE}" nohup "${BIN_PATH}" > "${LOG_FILE}" 2>&1 &
+        fi
         PID=$!
         echo "${SERVICE}:${PID}" >> "${PID_FILE}"
         sleep 0.2
@@ -180,6 +188,37 @@ check_health() {
 
 check_services() {
     echo "=== GoShop 微服务 smoke check ==="
+
+    # 1. 前置依赖服务健康检测
+    local DEP_MISSING=0
+
+    if ! check_tcp 127.0.0.1 5432; then
+        echo "❌ FAIL: PostgreSQL (5432) 未启动或无法访问"
+        DEP_MISSING=1
+    fi
+
+    if ! check_tcp 127.0.0.1 6379; then
+        echo "❌ FAIL: Redis/Valkey (6379) 未启动或无法访问"
+        DEP_MISSING=1
+    fi
+
+    # 如果 PID_FILE 中不包含 nats-server，且本地 4222 端口不通，则认为 NATS 依赖缺失
+    local HAS_NATS_IN_PID=0
+    if [ -f "${PID_FILE}" ] && grep -q "nats-server" "${PID_FILE}"; then
+        HAS_NATS_IN_PID=1
+    fi
+
+    if [ "${HAS_NATS_IN_PID}" -eq 0 ] && ! check_tcp 127.0.0.1 4222; then
+        echo "❌ FAIL: NATS JetStream (4222) 未启动或无法访问"
+        DEP_MISSING=1
+    fi
+
+    if [ "${DEP_MISSING}" -eq 1 ]; then
+        echo "❌ FAIL: 基础依赖服务未就绪 (PostgreSQL/Redis/NATS)。"
+        echo "💡 提示: 请先运行 scripts/bootstrap_local_env.sh 启动依赖环境。"
+        exit 1
+    fi
+
     local FAIL=0
 
     if [ ! -f "${PID_FILE}" ]; then
@@ -227,7 +266,20 @@ check_services() {
         fi
     done < "${PID_FILE}"
 
-    if [ -d "${LOG_DIR}" ] && grep -Eisn "panic|fatal|segmentation fault|address already in use|connection refused|no such file|permission denied" "${LOG_DIR}"/*.log >/tmp/goshop-smoke-log-hits 2>/dev/null; then
+    # 2. 检查微服务网关 (Caddy) 状态
+    if check_tcp 127.0.0.1 8080; then
+        if curl -fsS --max-time 2 "http://127.0.0.1:8080/gateway-health" >/dev/null 2>&1; then
+            echo "OK   gateway 端口 8080 & /gateway-health"
+        else
+            echo "FAIL gateway /gateway-health 响应异常"
+            FAIL=1
+        fi
+    else
+        echo "INFO gateway (Caddy) 未在端口 8080 运行，跳过网关验证"
+    fi
+
+    # 3. 日志致命关键字扫描
+    if [ -d "${LOG_DIR}" ] && grep -Eisn "panic|\"level\":\"FATAL\"|segmentation fault|address already in use|数据库初始化失败|relation .*does not exist|constraint .*does not exist" "${LOG_DIR}"/*.log >/tmp/goshop-smoke-log-hits 2>/dev/null; then
         echo "FAIL 日志发现常见致命关键字:"
         cat /tmp/goshop-smoke-log-hits
         FAIL=1

@@ -44,6 +44,9 @@ func main() {
 	}
 
 	cfg := config.GlobalConfig
+	if cfg.Server.InternalToken != "" {
+		core.InternalToken = cfg.Server.InternalToken
+	}
 
 	// 设置 Gin 运行模式
 	gin.SetMode(cfg.Server.Mode)

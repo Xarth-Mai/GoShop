@@ -23,16 +23,23 @@ func ProcessWithInbox(tx *gorm.DB, eventID string, consumerName string, task fun
 		return nil
 	}
 
+	startTime := time.Now()
+
 	// 执行真正的业务处理
 	if err := task(tx); err != nil {
 		return err
 	}
 
+	duration := time.Since(startTime).Milliseconds()
+
 	// 记录事件标记
 	inbox := models.InboxEvent{
-		EventID:      eventID,
-		ConsumerName: consumerName,
-		ProcessedAt:  time.Now(),
+		EventID:           eventID,
+		ConsumerName:      consumerName,
+		Status:            1, // 成功
+		ErrorMessage:      "",
+		ProcessedDuration: duration,
+		ProcessedAt:       time.Now(),
 	}
 	return tx.Create(&inbox).Error
 }

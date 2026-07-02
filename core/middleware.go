@@ -267,7 +267,7 @@ func SignAuthMiddleware() gin.HandlerFunc {
 func InternalOnlyMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := c.GetHeader("X-Internal-Token")
-		if token == "" || token != "goshop_internal_communication_secret_token" {
+		if token == "" || token != InternalToken {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Forbidden: internal only"})
 			c.Abort()
 			return

@@ -15,8 +15,9 @@ type Config struct {
 }
 
 type Server struct {
-	Port int    `yaml:"port"`
-	Mode string `yaml:"mode"`
+	Port          int    `yaml:"port"`
+	Mode          string `yaml:"mode"`
+	InternalToken string `yaml:"internal_token"`
 }
 
 type Database struct {

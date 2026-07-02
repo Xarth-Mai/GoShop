@@ -1,6 +1,7 @@
 server:
   port: 3233
   mode: "debug"
+  internal_token: "goshop_internal_communication_secret_token"
 
 database:
   master: "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=goshop sslmode=disable TimeZone=Asia/Shanghai"

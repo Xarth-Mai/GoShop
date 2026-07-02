@@ -176,6 +176,12 @@ func (s Service) RestockSoldForOrder(tx *gorm.DB, orderID string) error {
 		if err := tx.Save(&inv).Error; err != nil {
 			return err
 		}
+		if err := tx.Model(&reservation).Updates(map[string]interface{}{
+			"status":     models.ReservationStatusReleased,
+			"updated_at": time.Now(),
+		}).Error; err != nil {
+			return err
+		}
 		if err := journal(tx, reservation.SkuID, orderID, reservation.ID, "REFUND_RESTOCK", reservation.Quantity); err != nil {
 			return err
 		}

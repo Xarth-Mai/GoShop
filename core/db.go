@@ -30,11 +30,25 @@ func InitDB(serviceName string) error {
 	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
+	if err == nil {
+		if sqlDB, pingErr := DB.DB(); pingErr == nil {
+			err = sqlDB.Ping()
+		} else {
+			err = pingErr
+		}
+	}
 	if err != nil {
 		// 降级策略：如果微服务专属库未建立（如本地单库调试），自动降级回退到 master 共享大库
 		DB, err = gorm.Open(postgres.Open(cfg.Master), &gorm.Config{
 			DisableForeignKeyConstraintWhenMigrating: true,
 		})
+		if err == nil {
+			if sqlDB, pingErr := DB.DB(); pingErr == nil {
+				err = sqlDB.Ping()
+			} else {
+				err = pingErr
+			}
+		}
 		if err != nil {
 			return err
 		}

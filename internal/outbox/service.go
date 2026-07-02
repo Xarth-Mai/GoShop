@@ -22,6 +22,12 @@ func Publish(tx *gorm.DB, aggregateType, aggregateID, eventType string, payload 
 		return err
 	}
 	now := time.Now()
+	var existing models.OutboxEvent
+	if err := tx.Select("id").Where("event_id = ?", eventID(eventType, aggregateID)).First(&existing).Error; err == nil {
+		return nil
+	} else if err != gorm.ErrRecordNotFound {
+		return err
+	}
 	event := models.OutboxEvent{
 		EventID:       eventID(eventType, aggregateID),
 		AggregateType: aggregateType,

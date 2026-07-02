@@ -37,6 +37,9 @@ func RunService(opts ServiceOptions) {
 	}
 
 	cfg := config.GlobalConfig
+	if cfg.Server.InternalToken != "" {
+		core.InternalToken = cfg.Server.InternalToken
+	}
 	gin.SetMode(cfg.Server.Mode)
 
 	if err := core.InitDB(opts.Name); err != nil {
