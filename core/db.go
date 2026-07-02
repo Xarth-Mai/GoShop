@@ -40,56 +40,7 @@ func InitDB(serviceName string) error {
 		}
 	}
 
-	// 根据当前服务进行局部的 Model 自动迁移，防止各服务交叉建表
-	var migrateModels []interface{}
-	switch serviceName {
-	case "goshop-user-service":
-		migrateModels = []interface{}{&models.User{}, &models.Address{}, &models.Role{}, &models.Permission{}, &models.RolePermission{}}
-	case "goshop-product-service":
-		migrateModels = []interface{}{
-			&models.Category{}, &models.Spu{}, &models.Sku{}, &models.ProductReview{},
-			&models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
-	case "goshop-inventory-service":
-		migrateModels = []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}}
-	case "goshop-promotion-service":
-		migrateModels = []interface{}{&models.Coupon{}, &models.UserCoupon{}}
-	case "goshop-order-service":
-		migrateModels = []interface{}{
-			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
-			&models.OrderStateLog{}, &models.DeadLetterOrder{}, &models.InboxEvent{}, &models.OutboxEvent{},
-			&models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
-			&models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
-	case "goshop-payment-service":
-		migrateModels = []interface{}{
-			&models.PaymentOrder{}, &models.PaymentTransaction{}, &models.InboxEvent{}, &models.OutboxEvent{},
-			&models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
-	case "goshop-aftersale-service":
-		migrateModels = []interface{}{
-			&models.AfterSaleOrder{}, &models.AfterSaleItem{}, &models.RefundOrder{},
-			&models.AccountingEntry{}, &models.InboxEvent{}, &models.OutboxEvent{},
-			&models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
-	case "goshop-cart-service":
-		migrateModels = []interface{}{&models.CartItem{}}
-	case "goshop-scheduler-service":
-		migrateModels = []interface{}{&models.OutboxEvent{}, &models.DeadLetterOrder{}}
-	default:
-		// 兜底（空服务名，如单体运行/测试），进行全量 Model 自动迁移，保持向下兼容
-		migrateModels = []interface{}{
-			&models.User{}, &models.Category{}, &models.Spu{}, &models.Sku{},
-			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
-			&models.OrderStateLog{}, &models.PaymentOrder{}, &models.PaymentTransaction{},
-			&models.RefundOrder{}, &models.AccountingEntry{}, &models.AfterSaleOrder{},
-			&models.AfterSaleItem{}, &models.SkuInventory{}, &models.InventoryReservation{},
-			&models.InventoryJournal{}, &models.OutboxEvent{}, &models.InboxEvent{},
-			&models.Address{}, &models.Coupon{}, &models.UserCoupon{}, &models.CartItem{},
-			&models.DeadLetterOrder{}, &models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
-			&models.ProductReview{}, &models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
-	}
+	migrateModels := migrationModelsForService(serviceName)
 
 	if len(migrateModels) > 0 {
 		if err = DB.AutoMigrate(migrateModels...); err != nil {
@@ -139,6 +90,58 @@ func InitDB(serviceName string) error {
 	}
 
 	return nil
+}
+
+// migrationModelsForService keeps table ownership in one place.
+func migrationModelsForService(serviceName string) []interface{} {
+	switch serviceName {
+	case "goshop-user-service":
+		return []interface{}{&models.User{}, &models.Address{}, &models.Role{}, &models.Permission{}, &models.RolePermission{}}
+	case "goshop-product-service":
+		return []interface{}{
+			&models.Category{}, &models.Spu{}, &models.Sku{}, &models.ProductReview{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
+	case "goshop-inventory-service":
+		return []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}}
+	case "goshop-promotion-service":
+		return []interface{}{&models.Coupon{}, &models.UserCoupon{}}
+	case "goshop-order-service":
+		return []interface{}{
+			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
+			&models.OrderStateLog{}, &models.DeadLetterOrder{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
+	case "goshop-payment-service":
+		return []interface{}{
+			&models.PaymentOrder{}, &models.PaymentTransaction{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
+	case "goshop-aftersale-service":
+		return []interface{}{
+			&models.AfterSaleOrder{}, &models.AfterSaleItem{}, &models.RefundOrder{},
+			&models.AccountingEntry{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
+	case "goshop-cart-service":
+		return []interface{}{&models.CartItem{}}
+	case "goshop-scheduler-service":
+		return []interface{}{&models.DeadLetterOrder{}}
+	default:
+		// 兜底（空服务名，如单体运行/测试），进行全量 Model 自动迁移，保持向下兼容
+		return []interface{}{
+			&models.User{}, &models.Category{}, &models.Spu{}, &models.Sku{},
+			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
+			&models.OrderStateLog{}, &models.PaymentOrder{}, &models.PaymentTransaction{},
+			&models.RefundOrder{}, &models.AccountingEntry{}, &models.AfterSaleOrder{},
+			&models.AfterSaleItem{}, &models.SkuInventory{}, &models.InventoryReservation{},
+			&models.InventoryJournal{}, &models.OutboxEvent{}, &models.InboxEvent{},
+			&models.Address{}, &models.Coupon{}, &models.UserCoupon{}, &models.CartItem{},
+			&models.DeadLetterOrder{}, &models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
+			&models.ProductReview{}, &models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
+	}
 }
 
 func migrateProductSearchVector(db *gorm.DB) error {

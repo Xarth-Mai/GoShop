@@ -131,7 +131,7 @@ type PaymentOrder struct {
 	Status         int        `gorm:"column:status;not null;index" json:"status"`
 	ChannelTradeNo string     `gorm:"column:channel_trade_no;type:varchar(128)" json:"channelTradeNo"`
 	PayURL         string     `gorm:"column:pay_url;type:text" json:"payUrl"`
-	IdempotencyKey string     `gorm:"column:idempotency_key;type:varchar(128);uniqueIndex" json:"idempotencyKey"`
+	IdempotencyKey string     `gorm:"column:idempotency_key;type:varchar(128);uniqueIndex:idx_payment_orders_idempotency_key" json:"idempotencyKey"`
 	PaidAt         *time.Time `gorm:"column:paid_at" json:"paidAt,omitempty"`
 	Version        int        `gorm:"column:version;default:0;not null" json:"version"`
 	CreatedAt      time.Time  `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
@@ -160,7 +160,7 @@ type RefundOrder struct {
 	Reason          string     `gorm:"column:reason;type:varchar(256)" json:"reason"`
 	Status          int        `gorm:"column:status;not null" json:"status"`
 	ChannelRefundNo string     `gorm:"column:channel_refund_no;type:varchar(128)" json:"channelRefundNo"`
-	IdempotencyKey  string     `gorm:"column:idempotency_key;type:varchar(128);uniqueIndex" json:"idempotencyKey"`
+	IdempotencyKey  string     `gorm:"column:idempotency_key;type:varchar(128);uniqueIndex:idx_refund_orders_idempotency_key" json:"idempotencyKey"`
 	RefundedAt      *time.Time `gorm:"column:refunded_at" json:"refundedAt,omitempty"`
 	CreatedAt       time.Time  `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 	UpdatedAt       time.Time  `gorm:"column:updated_at;default:CURRENT_TIMESTAMP" json:"updatedAt"`
@@ -210,7 +210,7 @@ type AfterSaleItem struct {
 // DeadLetterOrder 延迟队列死信订单表 (DLQ)
 type DeadLetterOrder struct {
 	ID        uint      `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
-	OrderID   string    `gorm:"column:order_id;type:varchar(64);not null;uniqueIndex" json:"orderId"`
+	OrderID   string    `gorm:"column:order_id;type:varchar(64);not null;uniqueIndex:idx_dead_letter_orders_order_id" json:"orderId"`
 	Reason    string    `gorm:"column:reason;type:text" json:"reason"`
 	CreatedAt time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 }

@@ -75,7 +75,7 @@ func RunService(opts ServiceOptions) {
 		go opts.Background(rootCtx)
 	}
 
-	if core.DB != nil && opts.Name != "goshop-scheduler-service" {
+	if core.DB != nil && startsLocalOutboxPublisher(opts.Name) {
 		go func() {
 			time.Sleep(1 * time.Second)
 			core.Logger.Info("Auto starting local outbox publisher", zap.String("service", opts.Name))
@@ -167,6 +167,15 @@ func getenv(key, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+func startsLocalOutboxPublisher(serviceName string) bool {
+	switch serviceName {
+	case "", "goshop-order-service", "goshop-payment-service", "goshop-aftersale-service":
+		return true
+	default:
+		return false
+	}
 }
 
 func EnvInt(key string, fallback int) int {

@@ -4,10 +4,8 @@ import (
 	"context"
 	"time"
 
-	"GoShop/core"
 	"GoShop/handlers"
 	"GoShop/internal/app"
-	"GoShop/internal/outbox"
 )
 
 func main() {
@@ -20,7 +18,6 @@ func main() {
 }
 
 func startBackgroundWorkers(ctx context.Context) {
-	go outbox.NewPublisher(core.DB, core.Logger).Start(ctx)
 	time.Sleep(100 * time.Millisecond)
 	handlers.StartReliableDelayQueueWorker(ctx)
 }

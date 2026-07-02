@@ -193,11 +193,12 @@ CREATE TABLE IF NOT EXISTS payment_orders (
     status INTEGER NOT NULL,
     channel_trade_no VARCHAR(128),
     pay_url TEXT,
-    idempotency_key VARCHAR(128) UNIQUE,
+    idempotency_key VARCHAR(128),
     paid_at TIMESTAMP WITH TIME ZONE,
     version INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT idx_payment_orders_idempotency_key UNIQUE (idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_payment_orders_order_id ON payment_orders(order_id);
 CREATE INDEX IF NOT EXISTS idx_payment_orders_user_id ON payment_orders(user_id);
@@ -226,10 +227,11 @@ CREATE TABLE IF NOT EXISTS refund_orders (
     reason VARCHAR(256),
     status INTEGER NOT NULL,
     channel_refund_no VARCHAR(128),
-    idempotency_key VARCHAR(128) UNIQUE,
+    idempotency_key VARCHAR(128),
     refunded_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT idx_refund_orders_idempotency_key UNIQUE (idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS idx_refund_orders_order_id ON refund_orders(order_id);
 
@@ -296,7 +298,7 @@ CREATE TABLE IF NOT EXISTS inventory_reservations (
     expire_at TIMESTAMP WITH TIME ZONE NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(order_id, sku_id)
+    CONSTRAINT idx_inventory_reservations_order_sku UNIQUE (order_id, sku_id)
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_reservations_user_id ON inventory_reservations(user_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_reservations_sku_id ON inventory_reservations(sku_id);
@@ -318,10 +320,38 @@ CREATE INDEX IF NOT EXISTS idx_inventory_journals_reservation_id ON inventory_jo
 
 CREATE TABLE IF NOT EXISTS dead_letter_orders (
     id SERIAL PRIMARY KEY,
-    order_id VARCHAR(64) NOT NULL UNIQUE,
+    order_id VARCHAR(64) NOT NULL,
     reason TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT idx_dead_letter_orders_order_id UNIQUE (order_id)
 );
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+    id SERIAL PRIMARY KEY,
+    event_id VARCHAR(128) NOT NULL,
+    aggregate_type VARCHAR(64) NOT NULL,
+    aggregate_id VARCHAR(128) NOT NULL,
+    event_type VARCHAR(64) NOT NULL,
+    payload TEXT NOT NULL,
+    status INTEGER NOT NULL DEFAULT 0,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    next_retry_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT idx_outbox_events_event_id UNIQUE (event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_aggregate_type ON outbox_events(aggregate_type);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_aggregate_id ON outbox_events(aggregate_id);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_event_type ON outbox_events(event_type);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_status ON outbox_events(status);
+CREATE INDEX IF NOT EXISTS idx_outbox_events_next_retry_at ON outbox_events(next_retry_at);
+
+CREATE TABLE IF NOT EXISTS inbox_events (
+    event_id VARCHAR(128) PRIMARY KEY,
+    consumer_name VARCHAR(128) NOT NULL,
+    processed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_inbox_events_consumer_name ON inbox_events(consumer_name);
 
 CREATE TABLE IF NOT EXISTS shipping_templates (
     id SERIAL PRIMARY KEY,

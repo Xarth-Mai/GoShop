@@ -20,9 +20,9 @@ type SkuInventory struct {
 
 type InventoryReservation struct {
 	ID        string    `gorm:"primaryKey;column:id;type:varchar(64)" json:"id"`
-	OrderID   string    `gorm:"column:order_id;type:varchar(64);not null;index;uniqueIndex:idx_inventory_reservation_order_sku" json:"orderId"`
+	OrderID   string    `gorm:"column:order_id;type:varchar(64);not null;index;uniqueIndex:idx_inventory_reservations_order_sku" json:"orderId"`
 	UserID    uint      `gorm:"column:user_id;not null;index" json:"userId"`
-	SkuID     uint      `gorm:"column:sku_id;not null;index;uniqueIndex:idx_inventory_reservation_order_sku" json:"skuId"`
+	SkuID     uint      `gorm:"column:sku_id;not null;index;uniqueIndex:idx_inventory_reservations_order_sku" json:"skuId"`
 	Quantity  int       `gorm:"column:quantity;not null" json:"quantity"`
 	Status    int       `gorm:"column:status;not null;index" json:"status"`
 	ExpireAt  time.Time `gorm:"column:expire_at;not null;index" json:"expireAt"`

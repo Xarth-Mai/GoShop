@@ -37,9 +37,9 @@ func TestGetenv(t *testing.T) {
 
 func TestServiceAddr(t *testing.T) {
 	// Test defaultPort <= 0 path
-	// (Note that config.GlobalConfig might not be fully initialized in pure unit test, 
+	// (Note that config.GlobalConfig might not be fully initialized in pure unit test,
 	// but it defaults to config.Server.Port. Let's make sure it doesn't crash)
-	
+
 	// Test with PORT env
 	os.Setenv("PORT", "9999")
 	if addr := serviceAddr(8080); addr != ":9999" {
@@ -57,5 +57,23 @@ func TestServiceAddr(t *testing.T) {
 	// Test with defaultPort
 	if addr := serviceAddr(7777); addr != ":7777" {
 		t.Errorf("expected :7777, got %s", addr)
+	}
+}
+
+func TestStartsLocalOutboxPublisherOnlyForOwners(t *testing.T) {
+	cases := map[string]bool{
+		"":                         true,
+		"goshop-order-service":     true,
+		"goshop-payment-service":   true,
+		"goshop-aftersale-service": true,
+		"goshop-scheduler-service": false,
+		"goshop-user-service":      false,
+		"goshop-inventory-service": false,
+		"goshop-product-service":   false,
+	}
+	for service, want := range cases {
+		if got := startsLocalOutboxPublisher(service); got != want {
+			t.Fatalf("%s startsLocalOutboxPublisher=%v, want %v", service, got, want)
+		}
 	}
 }
