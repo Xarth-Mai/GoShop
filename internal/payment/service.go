@@ -47,11 +47,25 @@ type orderPaymentSource struct {
 }
 
 type Service struct {
-	DB *gorm.DB
+	DB       *gorm.DB
+	Provider PaymentProvider
 }
 
-func NewService(db *gorm.DB) Service {
-	return Service{DB: db}
+func NewService(db *gorm.DB, opts ...func(*Service)) Service {
+	s := Service{
+		DB:       db,
+		Provider: NewMockProvider(),
+	}
+	for _, opt := range opts {
+		opt(&s)
+	}
+	return s
+}
+
+func WithProvider(p PaymentProvider) func(*Service) {
+	return func(s *Service) {
+		s.Provider = p
+	}
 }
 
 func PaymentOrderID(orderID string) string {
@@ -69,10 +83,57 @@ func (s Service) CreateOrGetPaymentOrder(userID uint, orderID string) (CreatePay
 			return fmt.Errorf("当前订单状态不可创建支付单")
 		}
 
-		payment, err := CreateMockPaymentOrderFromSource(tx, source)
+		idempotencyKey := "payment:create:" + source.OrderID
+		var payment models.PaymentOrder
+		err = tx.Where("(idempotency_key = ? OR order_id = ?) AND user_id = ?", idempotencyKey, source.OrderID, source.UserID).
+			Order("created_at desc").
+			First(&payment).Error
+		if err == nil {
+			result = CreatePaymentResult{
+				PaymentOrderID: payment.ID,
+				OrderID:        payment.OrderID,
+				Amount:         payment.Amount,
+				Status:         payment.Status,
+				PayExpireAt:    source.PayExpireAt,
+			}
+			return nil
+		}
+		if err != gorm.ErrRecordNotFound {
+			return err
+		}
+
+		resp, err := s.Provider.CreatePayment(PaymentCreateRequest{
+			OrderID:  source.OrderID,
+			UserID:   source.UserID,
+			Amount:   source.TotalAmount,
+			Currency: "CNY",
+		})
 		if err != nil {
 			return err
 		}
+
+		payment = models.PaymentOrder{
+			ID:             resp.PaymentOrderID,
+			OrderID:        source.OrderID,
+			UserID:         source.UserID,
+			Channel:        models.PaymentChannelMock,
+			Amount:         source.TotalAmount,
+			Currency:       "CNY",
+			Status:         resp.Status,
+			PayURL:         resp.PayURL,
+			IdempotencyKey: idempotencyKey,
+		}
+
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "idempotency_key"}},
+			DoNothing: true,
+		}).Create(&payment).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("idempotency_key = ?", idempotencyKey).First(&payment).Error; err != nil {
+			return err
+		}
+
 		result = CreatePaymentResult{
 			PaymentOrderID: payment.ID,
 			OrderID:        payment.OrderID,
@@ -89,6 +150,14 @@ func (s Service) GetPaymentOrder(userID uint, paymentOrderID string) (models.Pay
 	var payment models.PaymentOrder
 	err := s.DB.Where("id = ? AND user_id = ?", paymentOrderID, userID).First(&payment).Error
 	return payment, err
+}
+
+func (s Service) QueryPaymentStatus(userID uint, paymentOrderID string) (PaymentQueryResponse, error) {
+	payment, err := s.GetPaymentOrder(userID, paymentOrderID)
+	if err != nil {
+		return PaymentQueryResponse{}, err
+	}
+	return s.Provider.QueryPayment(payment.ID)
 }
 
 func (s Service) PayMockOrder(userID uint, orderID string) (PayResult, error) {
@@ -116,22 +185,34 @@ func (s Service) PayMockOrder(userID uint, orderID string) (PayResult, error) {
 }
 
 func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
-	if req.PaymentOrderID == "" && req.OrderID == "" {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	return s.HandleCallback(raw)
+}
+
+func (s Service) HandleCallback(rawPayload []byte) (string, error) {
+	cbResult, err := s.Provider.HandleCallback(rawPayload)
+	if err != nil {
+		return "", err
+	}
+
+	if cbResult.PaymentOrderID == "" && cbResult.OrderID == "" {
 		return "", fmt.Errorf("paymentOrderId 和 orderId 至少传一个")
 	}
-	if req.PaymentOrderID == "" {
-		req.PaymentOrderID = PaymentOrderID(req.OrderID)
+	paymentOrderID := cbResult.PaymentOrderID
+	if paymentOrderID == "" {
+		paymentOrderID = PaymentOrderID(cbResult.OrderID)
 	}
-	req.EventID, req.ChannelTradeNo, req.Status = FormatMockCallback(req.PaymentOrderID, req.EventID, req.ChannelTradeNo, req.Status)
 
-	raw, _ := json.Marshal(req)
 	var orderID string
 	var callbackErr error
-	err := s.DB.Transaction(func(tx *gorm.DB) error {
+	err = s.DB.Transaction(func(tx *gorm.DB) error {
 		var existingTx models.PaymentTransaction
-		if err := tx.Where("channel = ? AND channel_event_id = ?", models.PaymentChannelMock, req.EventID).First(&existingTx).Error; err == nil {
+		if err := tx.Where("channel = ? AND channel_event_id = ?", models.PaymentChannelMock, cbResult.EventID).First(&existingTx).Error; err == nil {
 			var payment models.PaymentOrder
-			if err := tx.Select("order_id").First(&payment, "id = ?", req.PaymentOrderID).Error; err == nil {
+			if err := tx.Select("order_id").First(&payment, "id = ?", paymentOrderID).Error; err == nil {
 				orderID = payment.OrderID
 			}
 			return nil
@@ -140,23 +221,23 @@ func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
 		}
 
 		var payment models.PaymentOrder
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&payment, "id = ?", req.PaymentOrderID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&payment, "id = ?", paymentOrderID).Error; err != nil {
 			return err
 		}
 		orderID = payment.OrderID
 
 		processStatus := models.TransactionStatusProcessed
 		errorMessage := ""
-		if req.Amount != payment.Amount {
+		if cbResult.Amount != payment.Amount {
 			processStatus = models.TransactionStatusFailed
 			errorMessage = "callback amount mismatch"
 		}
 		transaction := models.PaymentTransaction{
 			PaymentOrderID: payment.ID,
 			Channel:        models.PaymentChannelMock,
-			ChannelEventID: req.EventID,
-			EventType:      "mock.payment.callback",
-			RawPayload:     string(raw),
+			ChannelEventID: cbResult.EventID,
+			EventType:      "payment.callback",
+			RawPayload:     string(rawPayload),
 			ProcessStatus:  processStatus,
 			ErrorMessage:   errorMessage,
 		}
@@ -167,8 +248,8 @@ func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
 			callbackErr = fmt.Errorf("%s", errorMessage)
 			return nil
 		}
-		if req.Status != "paid" {
-			return fmt.Errorf("unsupported mock callback status: %s", req.Status)
+		if cbResult.Status != "paid" {
+			return fmt.Errorf("unsupported callback status: %s", cbResult.Status)
 		}
 		if payment.Status == models.PaymentStatusPaid {
 			return nil
@@ -182,7 +263,7 @@ func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
 			return nil
 		}
 
-		return s.markPaid(tx, source, payment, req.ChannelTradeNo, "PAYMENT_CALLBACK_PAID", "模拟支付回调入账")
+		return s.markPaid(tx, source, payment, cbResult.ChannelTradeNo, "PAYMENT_CALLBACK_PAID", "支付回调入账")
 	})
 	if err != nil {
 		return orderID, err
@@ -194,18 +275,28 @@ func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
 }
 
 func CreateMockPaymentOrder(tx *gorm.DB, order models.Order) (models.PaymentOrder, error) {
-	return CreateMockPaymentOrderFromSource(tx, orderPaymentSource{
-		OrderID:      order.ID,
-		UserID:       order.UserID,
-		TotalAmount:  order.TotalAmount,
-		Status:       order.Status,
-		PayStatus:    order.PayStatus,
-		UserCouponID: order.UserCouponID,
-		PayExpireAt:  order.PayExpireAt,
-	})
+	payment := models.PaymentOrder{
+		ID:             PaymentOrderID(order.ID),
+		OrderID:        order.ID,
+		UserID:         order.UserID,
+		Channel:        models.PaymentChannelMock,
+		Amount:         order.TotalAmount,
+		Currency:       "CNY",
+		Status:         models.PaymentStatusCreated,
+		PayURL:         "http://mockpay.goshop/pay/" + order.ID,
+		IdempotencyKey: "mock:create:" + order.ID,
+	}
+
+	var existing models.PaymentOrder
+	err := tx.Where("id = ?", payment.ID).First(&existing).Error
+	if err == nil {
+		return existing, nil
+	}
+	if err != gorm.ErrRecordNotFound {
+		return payment, err
+	}
+	return payment, tx.Create(&payment).Error
 }
-
-
 
 func (s Service) markPaid(tx *gorm.DB, source orderPaymentSource, payment models.PaymentOrder, channelTradeNo, event, remark string) error {
 	now := time.Now()

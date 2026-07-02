@@ -324,6 +324,7 @@ func SeedRBACData(db *gorm.DB) error {
 		{ID: 2, Code: "orders:write", Name: "订单管理写入", Description: "订单发货"},
 		{ID: 3, Code: "reviews:moderate", Name: "评价管理", Description: "审核与删除商品评价"},
 		{ID: 4, Code: "finance:read", Name: "财务对账读取", Description: "查看资金对账流水"},
+		{ID: 5, Code: "users:read", Name: "用户管理读取", Description: "查看用户列表"},
 	}
 	for _, p := range permissions {
 		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&p).Error; err != nil {
@@ -347,6 +348,7 @@ func SeedRBACData(db *gorm.DB) error {
 		{RoleID: 1, PermissionID: 2},
 		{RoleID: 1, PermissionID: 3},
 		{RoleID: 1, PermissionID: 4},
+		{RoleID: 1, PermissionID: 5},
 
 		{RoleID: 2, PermissionID: 1},
 		{RoleID: 2, PermissionID: 2},

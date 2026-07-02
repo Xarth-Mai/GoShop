@@ -6,6 +6,9 @@ import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
 import Input from '../components/ui/Input.vue'
 import { signedFetch } from '../api/request'
+import { useToastStore } from '../stores/toast'
+
+const toast = useToastStore()
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -195,7 +198,7 @@ const payableAmount = computed(() => pricePreview.value?.payableAmount ?? subtot
 const saveAddress = async () => {
   const f = addressForm.value
   if (!f.receiverName || !f.receiverPhone || !f.province || !f.city || !f.district || !f.detailAddress) {
-    alert('请完整填写地址信息')
+    toast.show('请完整填写地址信息', 'warning')
     return
   }
 
@@ -218,10 +221,10 @@ const saveAddress = async () => {
       showNewAddressDialog.value = false
       await fetchAddresses()
     } else {
-      alert('保存地址失败')
+      toast.show('保存地址失败', 'error')
     }
   } catch (err) {
-    alert('请求异常，保存地址失败')
+    toast.show('请求异常，保存地址失败', 'error')
   }
 }
 
@@ -249,11 +252,11 @@ const openNewAddress = () => {
 // Create order, then continue in the order detail/cashier view.
 const handlePay = async () => {
   if (!selectedAddress.value) {
-    alert('请添加并选择收货地址')
+    toast.show('请添加并选择收货地址', 'warning')
     return
   }
   if (!pricePreview.value) {
-    alert('后端价格试算尚未完成，请稍后再提交订单')
+    toast.show('后端价格试算尚未完成，请稍后再提交订单', 'warning')
     return
   }
 
@@ -273,7 +276,7 @@ const handlePay = async () => {
 
     const orderData = await orderRes.json()
     if (!orderRes.ok || orderData.status !== 'success') {
-      alert(orderData.message || '创建订单失败')
+      toast.show(orderData.message || '创建订单失败', 'error')
       loading.value = false
       return
     }
@@ -285,7 +288,7 @@ const handlePay = async () => {
     cartStore.saveCart()
     router.push(`/orders/${orderId}`)
   } catch (err) {
-    alert('网络交互失败，请确认后端运行状态')
+    toast.show('网络交互失败，请确认后端运行状态', 'error')
   } finally {
     loading.value = false
   }

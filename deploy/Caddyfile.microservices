@@ -11,7 +11,7 @@
         respond "ok" 200
     }
 
-    @user path /api/auth/* /api/addresses /api/addresses/* /api/user/profile
+    @user path /api/auth/* /api/addresses /api/addresses/* /api/user/profile /api/admin/users
     handle @user {
         reverse_proxy 127.0.0.1:8101 {
             health_uri /health

@@ -6,9 +6,16 @@ import Button from '../components/ui/Button.vue'
 import Badge from '../components/ui/Badge.vue'
 import { signedFetch } from '../api/request'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
+import Modal from '../components/ui/Modal.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const toast = useToastStore()
+
+const showConfirmModal = ref(false)
+const confirmOrderId = ref('')
+const confirmModalRef = ref<any>(null)
 
 interface OrderItem {
   id: number
@@ -145,23 +152,33 @@ const openRefund = (orderId: string) => {
   showRefundDialog.value = true
 }
 
-const handleConfirmReceive = async (orderId: string) => {
-  if (!confirm('您确定已收到商品并确认收货吗？')) return
+const handleConfirmReceive = (orderId: string) => {
+  confirmOrderId.value = orderId
+  showConfirmModal.value = true
+}
+
+const executeConfirmReceive = async () => {
+  if (!confirmOrderId.value) return
   try {
-    const res = await signedFetch(`/api/orders/${orderId}/confirm-receive`, {
+    const res = await signedFetch(`/api/orders/${confirmOrderId.value}/confirm-receive`, {
       method: 'POST'
     })
     if (res.ok) {
-      alert('确认收货成功')
+      toast.show('确认收货成功', 'success')
+      showConfirmModal.value = false
       await fetchAllOrders()
       await fetchMetrics()
     } else {
-      const data = await res.json()
-      alert(data.message || '确认收货失败')
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '确认收货失败', 'error')
     }
   } catch (err) {
     console.error('确认收货错误:', err)
-    alert('请求错误')
+    toast.show('请求错误', 'error')
+  } finally {
+    if (confirmModalRef.value) {
+      confirmModalRef.value.resetConfirming()
+    }
   }
 }
 
@@ -180,12 +197,13 @@ const submitRefund = async () => {
       showRefundDialog.value = false
       await fetchAllOrders()
       await fetchMetrics()
-      alert('退款申请已成功提交，等待商家审核！')
+      toast.show('退款申请已成功提交，等待商家审核！', 'success')
     } else {
-      alert('提交退款失败')
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '提交退款失败', 'error')
     }
   } catch (e) {
-    alert('请求错误，提交退款失败')
+    toast.show('请求错误，提交退款失败', 'error')
   }
 }
 
@@ -200,12 +218,13 @@ const auditRefund = async (orderId: string, action: 'approve' | 'reject') => {
     if (res.ok) {
       await fetchAllOrders()
       await fetchMetrics()
-      alert(action === 'approve' ? '已同意退款，库存与资金已成功原路回退！' : '已拒绝该退款申请。')
+      toast.show(action === 'approve' ? '已同意退款，库存与资金已成功原路回退！' : '已拒绝该退款申请。', 'success')
     } else {
-      alert('审核操作失败')
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '审核操作失败', 'error')
     }
   } catch (e) {
-    alert('请求出错，无法完成审核')
+    toast.show('请求出错，无法完成审核', 'error')
   }
 }
 
@@ -523,6 +542,18 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Confirm Receive Modal -->
+    <Modal
+      v-if="showConfirmModal"
+      ref="confirmModalRef"
+      title="确认收货"
+      confirmText="确认收货"
+      @confirm="executeConfirmReceive"
+      @cancel="showConfirmModal = false"
+    >
+      您确定已收到商品并确认收货吗？
+    </Modal>
   </div>
 </template>
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -358,5 +359,64 @@ func TestPaymentService_IsolatedDB(t *testing.T) {
 	dbIsolated.Model(&models.PaymentTransaction{}).Where("payment_order_id = ?", res.PaymentOrderID).Count(&count)
 	if count != 1 {
 		t.Errorf("expected 1 transaction, got %d", count)
+	}
+}
+
+type dummyCustomProvider struct {
+	MockProvider
+	Calls int
+}
+
+func (p *dummyCustomProvider) CreatePayment(req PaymentCreateRequest) (PaymentCreateResponse, error) {
+	p.Calls++
+	return PaymentCreateResponse{
+		PaymentOrderID: "CUSTOM-PAY-" + req.OrderID + "-" + strconv.Itoa(p.Calls),
+		PayURL:         "http://custompay.goshop/pay/" + req.OrderID,
+		Status:         models.PaymentStatusCreated,
+	}, nil
+}
+
+func TestPaymentServiceCustomProvider(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
+	customProv := &dummyCustomProvider{}
+	svc := NewService(db, WithProvider(customProv))
+
+	userID := uint(1)
+	orderID := "ORDER-CUSTOM-001"
+	if err := db.AutoMigrate(&models.PaymentOrder{}); err != nil {
+		t.Fatalf("AutoMigrate failed: %v", err)
+	}
+	if err := db.Create(&models.Order{
+		ID:            orderID,
+		UserID:        userID,
+		TotalAmount:   5000,
+		Status:        models.OrderStatusPendingPayment,
+		PayStatus:     models.PayStatusUnpaid,
+		ReceiverName:  "Test User",
+		ReceiverPhone: "13800138000",
+		ReceiverAddr:  "Test Address",
+	}).Error; err != nil {
+		t.Fatalf("failed to create order: %v", err)
+	}
+
+	res, err := svc.CreateOrGetPaymentOrder(userID, orderID)
+	if err != nil {
+		t.Fatalf("CreateOrGetPaymentOrder failed: %v", err)
+	}
+
+	if !strings.HasPrefix(res.PaymentOrderID, "CUSTOM-PAY-") {
+		t.Errorf("expected custom provider prefix CUSTOM-PAY-, got %s", res.PaymentOrderID)
+	}
+
+	res2, err := svc.CreateOrGetPaymentOrder(userID, orderID)
+	if err != nil {
+		t.Fatalf("second CreateOrGetPaymentOrder failed: %v", err)
+	}
+	if res2.PaymentOrderID != res.PaymentOrderID {
+		t.Fatalf("expected idempotent payment order %s, got %s", res.PaymentOrderID, res2.PaymentOrderID)
+	}
+	if customProv.Calls != 1 {
+		t.Fatalf("expected provider to be called once, got %d", customProv.Calls)
 	}
 }

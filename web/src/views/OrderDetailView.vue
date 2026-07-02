@@ -5,14 +5,21 @@ import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
 import Badge from '../components/ui/Badge.vue'
 import { signedFetch } from '../api/request'
+import { useToastStore } from '../stores/toast'
+import Modal from '../components/ui/Modal.vue'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToastStore()
+
+const showConfirmModal = ref(false)
+const confirmModalRef = ref<any>(null)
 
 const detail = ref<any | null>(null)
 const loading = ref(true)
-const isPaying = ref(false)
-const paymentConfirming = ref(false)
+
+type PaymentState = 'idle' | 'creating' | 'paying' | 'confirming' | 'success' | 'failed_retryable'
+const paymentState = ref<PaymentState>('idle')
 const payHint = ref('')
 const nowTime = ref(Date.now())
 let clockTimer: any = null
@@ -55,7 +62,10 @@ const fetchDetail = async (silent = false) => {
     if (res.ok) {
       detail.value = await res.json()
       if (order.value?.status !== 10) {
-        paymentConfirming.value = false
+        // Payment confirmed by server - transition to success and stop polling
+        if (paymentState.value === 'confirming' || paymentState.value === 'paying') {
+          paymentState.value = 'success'
+        }
         payHint.value = ''
         if (confirmTimer) clearInterval(confirmTimer)
         confirmTimer = null
@@ -67,66 +77,81 @@ const fetchDetail = async (silent = false) => {
 }
 
 const startPaymentConfirming = () => {
-  paymentConfirming.value = true
+  paymentState.value = 'confirming'
   payHint.value = '正在确认支付状态，请勿重复提交'
   if (!confirmTimer) {
     confirmTimer = setInterval(() => fetchDetail(true), 2500)
   }
 }
 
+const payButtonDisabled = computed(() =>
+  paymentState.value !== 'idle' && paymentState.value !== 'failed_retryable'
+)
+
 const handlePay = async () => {
-  if (!order.value || isPaying.value || paymentConfirming.value) return
-  isPaying.value = true
-  payHint.value = ''
-  let payRequested = false
+  if (!order.value || payButtonDisabled.value) return
+  paymentState.value = 'creating'
+  payHint.value = '正在创建支付单...'
   try {
     const paymentRes = await signedFetch('/api/payments', {
       method: 'POST',
       body: JSON.stringify({ orderId: order.value.id })
     })
     if (!paymentRes.ok) {
+      paymentState.value = 'failed_retryable'
+      payHint.value = '支付单创建失败，请重试'
       await fetchDetail(true)
       return
     }
-    startPaymentConfirming()
-    payRequested = true
+    paymentState.value = 'paying'
+    payHint.value = '正在支付...'
     const res = await signedFetch('/api/pay', {
       method: 'POST',
       body: JSON.stringify({ orderId: order.value.id })
     })
     if (res.ok) {
+      startPaymentConfirming()
       await fetchDetail(true)
+    } else {
+      // Payment request failed but payment order exists - poll to confirm
+      startPaymentConfirming()
     }
   } catch {
-    if (payRequested) {
+    if (paymentState.value === 'paying') {
+      // Network error after payment order created - must poll
       startPaymentConfirming()
     } else {
-      payHint.value = '支付单创建失败，请稍后重试'
-    }
-  } finally {
-    if (!paymentConfirming.value) {
-      isPaying.value = false
+      paymentState.value = 'failed_retryable'
+      payHint.value = '网络异常，请重试'
     }
   }
 }
 
-const handleConfirmReceive = async () => {
-	if (!confirm('您确定已收到商品并确认收货吗？')) return
-	try {
-		const res = await signedFetch(`/api/orders/${orderId.value}/confirm-receive`, {
-			method: 'POST'
-		})
-		if (res.ok) {
-			alert('确认收货成功')
-			await fetchDetail()
-		} else {
-			const data = await res.json()
-			alert(data.message || '确认收货失败')
-		}
-	} catch (err) {
-		console.error('确认收货错误:', err)
-		alert('请求错误')
-	}
+const handleConfirmReceiveClick = () => {
+  showConfirmModal.value = true
+}
+
+const executeConfirmReceive = async () => {
+  try {
+    const res = await signedFetch(`/api/orders/${orderId.value}/confirm-receive`, {
+      method: 'POST'
+    })
+    if (res.ok) {
+      toast.show('确认收货成功', 'success')
+      showConfirmModal.value = false
+      await fetchDetail()
+    } else {
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '确认收货失败', 'error')
+    }
+  } catch (err) {
+    console.error('确认收货错误:', err)
+    toast.show('请求错误', 'error')
+  } finally {
+    if (confirmModalRef.value) {
+      confirmModalRef.value.resetConfirming()
+    }
+  }
 }
 
 const showReviewDialog = ref(false)
@@ -151,7 +176,7 @@ const openReviewModal = (item: any) => {
 
 const submitReview = async () => {
   if (!reviewForm.value.comment) {
-    alert('请输入评价内容')
+    toast.show('请输入评价内容', 'warning')
     return
   }
   const res = await signedFetch('/api/reviews', {
@@ -165,12 +190,12 @@ const submitReview = async () => {
     })
   })
   if (res.ok) {
-    alert('发表评价成功！')
+    toast.show('发表评价成功！', 'success')
     showReviewDialog.value = false
     await fetchDetail()
   } else {
-    const data = await res.json()
-    alert(data.message || '评价提交失败')
+    const data = await res.json().catch(() => ({}))
+    toast.show(data.message || '评价提交失败', 'error')
   }
 }
 
@@ -264,10 +289,12 @@ onUnmounted(() => {
 
           <div v-if="order.status === 10" class="pay-box">
             <span>剩余 {{ remainingSeconds }} 秒</span>
-            <Button :loading="isPaying" :disabled="remainingSeconds <= 0 || paymentConfirming" @click="handlePay" variant="primary">模拟支付</Button>
+            <Button :loading="paymentState === 'creating' || paymentState === 'paying' || paymentState === 'confirming'" :disabled="remainingSeconds <= 0 || payButtonDisabled" @click="handlePay" variant="primary">
+              {{ paymentState === 'creating' ? '创建支付单...' : paymentState === 'paying' ? '支付中...' : paymentState === 'confirming' ? '确认中...' : '模拟支付' }}
+            </Button>
           </div>
           <div v-if="order.status === 30" class="pay-box" style="margin-top: 10px; display: flex; justify-content: flex-end;">
-            <Button @click="handleConfirmReceive" variant="primary">确认收货</Button>
+            <Button @click="handleConfirmReceiveClick" variant="primary">确认收货</Button>
           </div>
           <div v-if="payHint" class="pay-hint">{{ payHint }}</div>
         </Card>
@@ -315,6 +342,18 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Confirm Receive Modal -->
+    <Modal
+      v-if="showConfirmModal"
+      ref="confirmModalRef"
+      title="确认收货"
+      confirmText="确认收货"
+      @confirm="executeConfirmReceive"
+      @cancel="showConfirmModal = false"
+    >
+      您确定已收到商品并确认收货吗？
+    </Modal>
   </div>
 </template>
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// Main entrance wrapper
+import Toast from './components/ui/Toast.vue'
 </script>
 
 <template>
   <router-view></router-view>
+  <Toast />
 </template>
 
 <style>

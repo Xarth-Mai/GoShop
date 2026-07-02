@@ -3,12 +3,14 @@ import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '../stores/cart'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
 
 const router = useRouter()
 const cartStore = useCartStore()
 const authStore = useAuthStore()
+const toast = useToastStore()
 
 const items = computed(() => cartStore.items)
 const selectedSkuIDs = computed({
@@ -44,7 +46,7 @@ const removeItem = (skuId: number) => {
 
 const handleCheckout = () => {
   if (cartStore.selectedItems.length === 0) {
-    alert('请选择至少一件商品进行结算')
+    toast.show('请选择至少一件商品进行结算', 'warning')
     return
   }
   router.push('/checkout')

@@ -51,6 +51,7 @@ func TestRegisterRoutes(t *testing.T) {
 		assertRouteRegistered(t, routes, "POST", "/api/auth/login")
 		assertRouteRegistered(t, routes, "GET", "/api/addresses")
 		assertRouteRegistered(t, routes, "PUT", "/api/addresses/:id/default")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/users")
 	})
 
 	t.Run("RegisterProductServiceRoutes", func(t *testing.T) {

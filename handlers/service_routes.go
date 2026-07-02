@@ -29,6 +29,10 @@ func RegisterUserServiceRoutes(r *gin.Engine) {
 	protected.DELETE("/addresses/:id", DeleteAddress)
 	protected.PUT("/addresses/:id/default", SetDefaultAddress)
 
+	admin := protected.Group("/admin")
+	admin.Use(core.AdminRequiredMiddleware())
+	admin.GET("/users", core.PermissionRequiredMiddleware("users:read"), AdminGetUsers)
+
 	RegisterInternalRoutes(r)
 }
 

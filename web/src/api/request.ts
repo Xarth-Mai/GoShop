@@ -1,4 +1,6 @@
 import { useAuthStore } from '../stores/auth'
+import router from '../router'
+import { useToastStore } from '../stores/toast'
 
 let cachedSignKey = ''
 
@@ -55,6 +57,32 @@ async function calculateHMAC(secret: string, message: string): Promise<string> {
   }
 }
 
+/** Paths that should bypass global error interception (bootstrap requests). */
+const BYPASS_INTERCEPT = ['/api/auth/sign-key']
+
+function interceptResponseStatus(res: Response, path: string) {
+  if (BYPASS_INTERCEPT.includes(path)) {
+    return
+  }
+
+  if (res.status === 401) {
+    const authStore = useAuthStore()
+    authStore.logout()
+    useToastStore().show('登录已过期，请重新登录', 'warning')
+    router.push({ name: 'Login', query: { redirect: window.location.pathname } })
+    return
+  }
+
+  if (res.status === 403) {
+    useToastStore().show('没有权限执行此操作', 'error')
+    return
+  }
+
+  if (res.status >= 500) {
+    useToastStore().show('服务异常，请稍后重试', 'error')
+  }
+}
+
 // SignedFetch: Native fetch wrapper implementing authorization, rate limiting, sign authentication and replay protection
 export async function signedFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const authStore = useAuthStore()
@@ -88,8 +116,67 @@ export async function signedFetch(path: string, options: RequestInit = {}): Prom
     headers.set('X-Sign', sign)
   }
 
-  return fetch(path, {
+  const response = await fetch(path, {
     ...options,
     headers
   })
+  interceptResponseStatus(response, path)
+  return response
+}
+
+// --- Convenience helpers with global error interception ---
+// These wrap signedFetch and handle JSON parsing + error codes.
+// signedFetch keeps returning Response for backward compatibility.
+
+async function handleResponse<T = any>(res: Response, path: string): Promise<{ ok: boolean; data: T; status: number }> {
+  // Don't intercept bootstrap requests
+  if (BYPASS_INTERCEPT.includes(path)) {
+    const data = res.ok ? await res.json() : null
+    return { ok: res.ok, data, status: res.status }
+  }
+
+  if (res.status === 401) {
+    return { ok: false, data: null as T, status: 401 }
+  }
+
+  if (res.status === 403) {
+    return { ok: false, data: null as T, status: 403 }
+  }
+
+  if (res.status >= 500) {
+    return { ok: false, data: null as T, status: res.status }
+  }
+
+  const data = await res.json().catch(() => null)
+  if (!res.ok && data?.message) {
+    const toast = useToastStore()
+    toast.show(data.message, 'error')
+  }
+  return { ok: res.ok, data, status: res.status }
+}
+
+export async function apiGet<T = any>(path: string) {
+  const res = await signedFetch(path)
+  return handleResponse<T>(res, path)
+}
+
+export async function apiPost<T = any>(path: string, body?: unknown) {
+  const res = await signedFetch(path, {
+    method: 'POST',
+    body: body != null ? JSON.stringify(body) : undefined
+  })
+  return handleResponse<T>(res, path)
+}
+
+export async function apiPut<T = any>(path: string, body?: unknown) {
+  const res = await signedFetch(path, {
+    method: 'PUT',
+    body: body != null ? JSON.stringify(body) : undefined
+  })
+  return handleResponse<T>(res, path)
+}
+
+export async function apiDelete<T = any>(path: string) {
+  const res = await signedFetch(path, { method: 'DELETE' })
+  return handleResponse<T>(res, path)
 }
