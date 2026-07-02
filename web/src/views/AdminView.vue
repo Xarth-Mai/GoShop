@@ -23,7 +23,10 @@ const navItems = [
   { path: '/admin/settings', label: '设置' }
 ]
 
-const section = computed(() => String(route.name || 'AdminDashboard'))
+const section = computed(() => {
+  const s = route.params.section
+  return s ? String(s) : 'dashboard'
+})
 
 const logout = () => {
   authStore.logout()
@@ -62,7 +65,7 @@ onMounted(fetchMetrics)
         <button class="shop-link" @click="router.push('/')">商城</button>
       </header>
 
-      <section v-if="section === 'AdminDashboard'" class="panel">
+      <section v-if="section === 'dashboard'" class="panel">
         <h2>总览</h2>
         <div class="stats">
           <div><span>已支付订单</span><strong>{{ metrics.ordersPaid }}</strong></div>
@@ -72,17 +75,17 @@ onMounted(fetchMetrics)
         </div>
       </section>
 
-      <section v-else-if="section === 'AdminOrders'" class="panel">
+      <section v-else-if="section === 'orders'" class="panel">
         <h2>订单</h2>
         <button class="primary-action" @click="router.push('/orders')">退款审核台</button>
       </section>
 
-      <section v-else-if="section === 'AdminProducts'" class="panel">
+      <section v-else-if="section === 'products'" class="panel">
         <h2>商品</h2>
         <p>商品管理接口未开放。</p>
       </section>
 
-      <section v-else-if="section === 'AdminUsers'" class="panel">
+      <section v-else-if="section === 'users'" class="panel">
         <h2>用户</h2>
         <p>用户管理接口未开放。</p>
       </section>

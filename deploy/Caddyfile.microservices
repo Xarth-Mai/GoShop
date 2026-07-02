@@ -56,7 +56,7 @@
         }
     }
 
-    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics /swagger /swagger/*
+    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics
     handle @order {
         reverse_proxy 127.0.0.1:8105 {
             health_uri /health
@@ -97,12 +97,6 @@
         Expires "0"
     }
 
-    @swagger path /swagger /swagger/*
-    header @swagger {
-        Cache-Control "no-cache, no-store, must-revalidate"
-        Pragma "no-cache"
-        Expires "0"
-    }
 
     handle {
         root * /opt/GoShop/web/dist

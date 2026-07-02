@@ -10,7 +10,6 @@ import (
 
 	"GoShop/config"
 	"GoShop/core"
-	_ "GoShop/docs"
 	"GoShop/handlers"
 	"GoShop/models"
 
@@ -82,8 +81,6 @@ func main() {
 	r.StaticFile("/favicon.ico", "./web/dist/favicon.ico")
 	r.StaticFile("/", "./web/dist/index.html")
 
-	// Swagger API 文档挂载
-	handlers.RegisterSwagger(r)
 
 	// SPA 路由兜底，确保前端刷新路由不丢失
 	r.NoRoute(func(c *gin.Context) {

@@ -2,12 +2,8 @@ package handlers
 
 import (
 	"GoShop/core"
-	_ "GoShop/docs"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 func protectedAPI(r *gin.Engine) *gin.RouterGroup {
@@ -74,23 +70,7 @@ func RegisterOrderServiceRoutes(r *gin.Engine) {
 
 	r.GET("/api/metrics", GetMetrics)
 
-	RegisterSwagger(r)
-
 	RegisterInternalRoutes(r)
-}
-
-func RegisterSwagger(r *gin.Engine) {
-	r.GET("/swagger", func(c *gin.Context) {
-		c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
-	})
-	r.GET("/swagger/*any", func(c *gin.Context) {
-		path := c.Param("any")
-		if path == "" || path == "/" {
-			c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
-			return
-		}
-		ginSwagger.WrapHandler(swaggerFiles.Handler)(c)
-	})
 }
 
 func RegisterPaymentServiceRoutes(r *gin.Engine) {

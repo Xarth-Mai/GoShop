@@ -308,7 +308,7 @@ Service startup uses `models.SeedServiceData(db, serviceName)` instead of the ol
 Swagger is generated from handler annotations with:
 
 ```bash
-GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag init -g main.go -o docs
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json
 ```
 
 ---

@@ -69,16 +69,13 @@ const routes = [
   },
   {
     path: '/admin',
-    redirect: '/admin/dashboard',
+    redirect: '/admin/dashboard'
+  },
+  {
+    path: '/admin/:section(dashboard|products|orders|users|settings)',
+    name: 'Admin',
     component: AdminView,
-    meta: { requiresAuth: true, requiresAdmin: true },
-    children: [
-      { path: 'dashboard', name: 'AdminDashboard', component: AdminView },
-      { path: 'products', name: 'AdminProducts', component: AdminView },
-      { path: 'orders', name: 'AdminOrders', component: AdminView },
-      { path: 'users', name: 'AdminUsers', component: AdminView },
-      { path: 'settings', name: 'AdminSettings', component: AdminView }
-    ]
+    meta: { requiresAuth: true, requiresAdmin: true }
   }
 ]
 

@@ -59,10 +59,10 @@ bun run build
 ./deploy/smoke_run.sh stop
 ```
 
-Swagger 重新生成：
+Swagger 重新生成并清理冗余运行时代码：
 
 ```bash
-GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag init -g main.go -o docs
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json
 ```
 
 ## 修改原则
@@ -96,7 +96,7 @@ bun run build
 ## 前端约定
 
 - 前端位于 `web/src`，技术栈为 Vue 3 + Pinia + Vue Router + Vanilla CSS。
-- 保持现有视觉方向和 `Design.md` 中的暖乳白、珊瑚色、克制运营后台风格。
+- 保持现有视觉方向中的暖乳白、珊瑚色、克制运营后台风格。
 - 不要新增营销落地页来替代实际应用界面。
 - 修改 UI 后至少运行 `bun run build`，必要时补充浏览器验证。
 

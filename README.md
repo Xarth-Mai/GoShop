@@ -11,7 +11,6 @@
 
 **在线演示：** [https://shop.lzzz.ink](https://shop.lzzz.ink)
 
-**API文档：** [https://shop.lzzz.ink/swagger/index.html](https://shop.lzzz.ink/swagger/index.html)
 
 ---
 
@@ -65,7 +64,7 @@
 * **后台前端:** Vue 3 + Pinia + Vue Router + Vanilla CSS (严格遵循 Anthropic 暖乳白极简设计规范，实现多页面商品选购、购物车及延迟队列秒杀支付链路，深度集成实时技术引擎监控看板)
 * **持久层:** PostgreSQL 14+ + GORM (利用 PG 强大的关系型事务特性存储 SPU/SKU 及订单信息)
 * **缓存与异步组件:** Valkey 7+ (Redis 社区正统分支，负责高并发 Lua 原子扣减库存与异步延迟队列) + NATS JetStream (负责跨服务事件发布与消费)
-* **API 规范:** Swagger (利用 `swaggo/swag` 自动化生成可交互的 RESTful API 文档，本地完美渲染)
+* **API 规范:** OpenAPI 静态规格 (通过 `docs/swagger.yaml` 保留接口文档，开发时使用固定版本 `swag init` 重新生成并清理冗余产物)
 
 ---
 
@@ -200,11 +199,12 @@ cp config.example.yaml config.yaml
 
 ## 📚 API 文档 (Swagger)
 
-本项目集成了 Swagger 文档以方便接口调试与对齐。
-在本地服务启动后，打开浏览器访问以下地址即可查看完整的 RESTful 接口细节与传参规范，支持本地接口调试与交互：
-👉 **[http://localhost:3233/swagger/index.html](http://localhost:3233/swagger/index.html)**
+本项目在 `docs/swagger.yaml` 中保留了 OpenAPI 静态文档以方便接口调试与对齐。
+开发阶段如果更新了接口，可使用以下命令重新生成静态文档：
 
-（在线演示版文档可访问：[https://shop.lzzz.ink/swagger/index.html](https://shop.lzzz.ink/swagger/index.html)）
+```bash
+go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json
+```
 
 ## ✅ 验证与后续测试交接
 
