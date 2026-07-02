@@ -13,17 +13,13 @@ PID_FILE="${PROJECT_ROOT}/bin/.pids"
 LOG_DIR="${PROJECT_ROOT}/logs"
 CONFIG_FILE="${PROJECT_ROOT}/config.yaml"
 
-SERVICES=(
-    "goshop-user-service"
-    "goshop-product-service"
-    "goshop-inventory-service"
-    "goshop-promotion-service"
-    "goshop-order-service"
-    "goshop-payment-service"
-    "goshop-aftersale-service"
-    "goshop-cart-service"
-    "goshop-scheduler-service"
-)
+SERVICES=()
+for d in "${PROJECT_ROOT}"/cmd/goshop-*-service; do
+    if [ -d "$d" ]; then
+        SERVICES+=("$(basename "$d")")
+    fi
+done
+
 
 # 确保 GOCACHE 设置合理，避免在沙箱只读环境下报错
 export GOCACHE="/tmp/goshop-go-build"
@@ -66,21 +62,23 @@ start_services() {
         echo "⚠️ 未找到 nats-server 二进制文件，跳过启动 NATS JetStream。"
     fi
 
-    # 各服务的默认端口配置（对应 docs/microservices.md 规划）
-    declare -A PORTS=(
-        ["goshop-user-service"]="8101"
-        ["goshop-product-service"]="8102"
-        ["goshop-inventory-service"]="8103"
-        ["goshop-promotion-service"]="8104"
-        ["goshop-order-service"]="8105"
-        ["goshop-payment-service"]="8106"
-        ["goshop-aftersale-service"]="8107"
-        ["goshop-cart-service"]="8108"
-        ["goshop-scheduler-service"]="8109"
-    )
+    get_port() {
+        case "$1" in
+            *user*) echo "8101" ;;
+            *product*) echo "8102" ;;
+            *inventory*) echo "8103" ;;
+            *promotion*) echo "8104" ;;
+            *order*) echo "8105" ;;
+            *payment*) echo "8106" ;;
+            *aftersale*) echo "8107" ;;
+            *cart*) echo "8108" ;;
+            *scheduler*) echo "8109" ;;
+            *) echo "8080" ;;
+        esac
+    }
 
     for SERVICE in "${SERVICES[@]}"; do
-        PORT="${PORTS[$SERVICE]}"
+        PORT=$(get_port "$SERVICE")
         LOG_FILE="${LOG_DIR}/${SERVICE}.log"
         BIN_PATH="${PROJECT_ROOT}/bin/${SERVICE}"
 

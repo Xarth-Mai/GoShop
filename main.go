@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -17,26 +15,8 @@ import (
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/zap"
 )
-
-func formatCurrency(val float64) string {
-	s := fmt.Sprintf("%.2f", val)
-	parts := strings.Split(s, ".")
-	integer := parts[0]
-	fraction := parts[1]
-
-	var result []string
-	for i, c := range integer {
-		if i > 0 && (len(integer)-i)%3 == 0 {
-			result = append(result, ",")
-		}
-		result = append(result, string(c))
-	}
-	return strings.Join(result, "") + "." + fraction
-}
 
 // @title           GoShop API
 // @version         1.0
@@ -103,17 +83,7 @@ func main() {
 	r.StaticFile("/", "./web/dist/index.html")
 
 	// Swagger API 文档挂载
-	r.GET("/swagger", func(c *gin.Context) {
-		c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
-	})
-	r.GET("/swagger/*any", func(c *gin.Context) {
-		path := c.Param("any")
-		if path == "" || path == "/" {
-			c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
-			return
-		}
-		ginSwagger.WrapHandler(swaggerFiles.Handler)(c)
-	})
+	handlers.RegisterSwagger(r)
 
 	// SPA 路由兜底，确保前端刷新路由不丢失
 	r.NoRoute(func(c *gin.Context) {
@@ -179,187 +149,7 @@ func main() {
 		})
 	})
 
-	// 8. 看板专属指标与日志同步 API
-	r.GET("/api/metrics", func(c *gin.Context) {
-		ctx := context.Background()
-
-		// 获取秒杀商品缓存库存数
-		stockStr, err := core.RedisClient.Get(ctx, "seckill:stock:1").Result()
-		if err != nil {
-			core.RedisClient.Set(ctx, "seckill:stock:1", 87, 0)
-			stockStr = "87"
-		}
-		stock, _ := strconv.Atoi(stockStr)
-
-		// 延迟锁库存计数
-		oldDelayCount, _ := core.RedisClient.ZCard(ctx, "seckill:delay_queue").Result()
-		oldProcessingCount, _ := core.RedisClient.ZCard(ctx, "seckill:delay_queue:processing").Result()
-		newDelayCount, _ := core.RedisClient.ZCard(ctx, "delay:order_payment_timeout").Result()
-		newProcessingCount, _ := core.RedisClient.ZCard(ctx, "delay:order_payment_timeout:processing").Result()
-		lockStock := oldDelayCount + oldProcessingCount + newDelayCount + newProcessingCount
-
-		// 已支付订单总额及销售额
-		var ordersPaid int64 = 0
-		var totalRevenueCent int64 = 0
-
-		if core.DB != nil {
-			core.DB.Model(&models.Order{}).Where("status = ?", models.OrderStatusPaid).Count(&ordersPaid)
-			core.DB.Model(&models.Order{}).Where("status = ?", models.OrderStatusPaid).Select("COALESCE(SUM(total_amount), 0)").Row().Scan(&totalRevenueCent)
-		}
-
-		revenueVal := float64(totalRevenueCent) / 100.0
-		revenueStr := formatCurrency(revenueVal)
-
-		// 获取日志记录
-		var logs []handlers.LogItem
-		logStrs, _ := core.RedisClient.LRange(ctx, "seckill:logs", 0, -1).Result()
-		for _, s := range logStrs {
-			var item handlers.LogItem
-			if err := json.Unmarshal([]byte(s), &item); err == nil {
-				logs = append(logs, item)
-			}
-		}
-
-		// 获取待支付订单 (status = 1)
-		var pendingOrders []models.Order
-		if core.DB != nil {
-			core.DB.Where("status = ?", models.OrderStatusPendingPayment).Order("created_at desc").Find(&pendingOrders)
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"metrics": gin.H{
-				"seckillStock": stock,
-				"lockStock":    lockStock,
-				"ordersPaid":   ordersPaid,
-				"revenue":      revenueStr,
-			},
-			"logs":          logs,
-			"pendingOrders": pendingOrders,
-		})
-	})
-
-	// 9. 公开商品展示接口 (用于商品浏览，支持分类、模糊过滤等)
-	r.GET("/api/categories", func(c *gin.Context) {
-		var categories []models.Category
-		if core.DB == nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
-			return
-		}
-		if err := core.ReplicaDB.Order("sort_order asc").Find(&categories).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
-			return
-		}
-		c.JSON(http.StatusOK, categories)
-	})
-
-	r.GET("/api/products", func(c *gin.Context) {
-		if core.DB == nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
-			return
-		}
-		categoryIdStr := c.Query("categoryId")
-		keyword := c.Query("keyword")
-		pageStr := c.DefaultQuery("page", "1")
-		pageSizeStr := c.DefaultQuery("pageSize", "10")
-
-		page, _ := strconv.Atoi(pageStr)
-		pageSize, _ := strconv.Atoi(pageSizeStr)
-		if page < 1 {
-			page = 1
-		}
-		if pageSize < 1 {
-			pageSize = 10
-		}
-
-		query := core.ReplicaDB.Model(&models.Spu{}).Where("status = ?", 1)
-
-		if categoryIdStr != "" {
-			categoryId, err := strconv.Atoi(categoryIdStr)
-			if err == nil && categoryId > 0 {
-				query = query.Where("category_id = ?", categoryId)
-			}
-		}
-
-		if keyword != "" {
-			query = query.Where("name LIKE ? OR subtitle LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
-		}
-
-		var total int64
-		query.Count(&total)
-
-		var products []models.Spu
-		offset := (page - 1) * pageSize
-		if err := query.Offset(offset).Limit(pageSize).Find(&products).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"total":    total,
-			"page":     page,
-			"pageSize": pageSize,
-			"data":     products,
-		})
-	})
-
-	r.GET("/api/products/:id", func(c *gin.Context) {
-		if core.DB == nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
-			return
-		}
-		idStr := c.Param("id")
-		id, err := strconv.Atoi(idStr)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"message": "无效的商品ID"})
-			return
-		}
-
-		var product models.Spu
-		if err := core.ReplicaDB.Preload("Skus").First(&product, "id = ? AND status = ?", id, 1).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"message": "商品未找到"})
-			return
-		}
-
-		c.JSON(http.StatusOK, product)
-	})
-
-	// 10. 系统一键重置接口 (清除 Redis 记录和测试数据库订单)
-	r.POST("/api/reset", func(c *gin.Context) {
-		ctx := context.Background()
-
-		// 重置 Redis 缓存
-		core.RedisClient.Set(ctx, "seckill:stock:1", 87, 0)
-		core.RedisClient.Del(ctx, "seckill:delay_queue")
-		core.RedisClient.Del(ctx, "seckill:delay_queue:processing")
-		core.RedisClient.Del(ctx, "delay:order_payment_timeout")
-		core.RedisClient.Del(ctx, "delay:order_payment_timeout:processing")
-		core.RedisClient.Del(ctx, "seckill:logs")
-
-		// 删除测试生成的普通与秒杀演示订单
-		if core.DB != nil {
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.OrderPromotionAllocation{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.OrderStateLog{})
-			core.DB.Where("payment_order_id LIKE ?", "PAY-%").Delete(&models.PaymentTransaction{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.RefundOrder{})
-			core.DB.Where("biz_id LIKE ? OR biz_id LIKE ?", "PAY-GS-%", "PAY-SK-%").Delete(&models.AccountingEntry{})
-			core.DB.Where("biz_id LIKE ? OR biz_id LIKE ?", "REF-GS-%", "REF-SK-%").Delete(&models.AccountingEntry{})
-			core.DB.Where("after_sale_id LIKE ? OR after_sale_id LIKE ?", "AS-GS-%", "AS-SK-%").Delete(&models.AfterSaleItem{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.AfterSaleOrder{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.PaymentOrder{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.OrderItem{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.InventoryJournal{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.InventoryReservation{})
-			core.DB.Where("id LIKE ? OR id LIKE ?", "GS-%", "SK-%").Delete(&models.Order{})
-			core.DB.Where("order_id LIKE ? OR order_id LIKE ?", "GS-%", "SK-%").Delete(&models.DeadLetterOrder{})
-			core.DB.Where("aggregate_id LIKE ? OR aggregate_id LIKE ?", "GS-%", "SK-%").Delete(&models.OutboxEvent{})
-			// 恢复所有的卡券和购物车
-			core.DB.Exec("UPDATE user_coupons SET status = 0, used_at = NULL, locked_order_id = '', locked_at = NULL")
-		}
-
-		c.JSON(http.StatusOK, gin.H{"status": "reset"})
-	})
-
-	// 11. 注册核心重构业务路由与拦截保护中间件
+	// 8. 注册核心重构业务路由与拦截保护中间件
 	handlers.RegisterRoutes(r)
 
 	// 启动 HTTP 服务

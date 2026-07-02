@@ -161,7 +161,7 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 		if err := markOrderRefundApplying(tx, order.OrderID, userID, req.RefundReason, req.RefundProof); err != nil {
 			return err
 		}
-		return outbox.NewService().Publish(tx, "aftersale", afterSale.ID, "AfterSaleApplied", map[string]interface{}{
+		return outbox.Publish(tx, "aftersale", afterSale.ID, "AfterSaleApplied", map[string]interface{}{
 			"afterSaleId": afterSale.ID,
 			"orderId":     order.OrderID,
 			"userId":      userID,
@@ -264,7 +264,7 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&entries).Error; err != nil {
 		return err
 	}
-	return outbox.NewService().Publish(tx, "refund", refund.ID, "RefundSucceeded", map[string]interface{}{
+	return outbox.Publish(tx, "refund", refund.ID, "RefundSucceeded", map[string]interface{}{
 		"refundId":    refund.ID,
 		"afterSaleId": afterSale.ID,
 		"orderId":     order.OrderID,
@@ -285,7 +285,7 @@ func (s Service) reject(tx *gorm.DB, orderID string) error {
 	if err := rejectOrderRefund(tx, orderID); err != nil {
 		return err
 	}
-	return outbox.NewService().Publish(tx, "aftersale", afterSale.ID, "AfterSaleRejected", map[string]interface{}{
+	return outbox.Publish(tx, "aftersale", afterSale.ID, "AfterSaleRejected", map[string]interface{}{
 		"afterSaleId": afterSale.ID,
 		"orderId":     orderID,
 	})

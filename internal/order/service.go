@@ -34,14 +34,12 @@ type Detail struct {
 }
 
 type Service struct {
-	DB       *gorm.DB
-	Checkout checkout.Service
+	DB *gorm.DB
 }
 
 func NewService(db *gorm.DB) Service {
 	return Service{
-		DB:       db,
-		Checkout: checkout.NewService(db),
+		DB: db,
 	}
 }
 
@@ -158,7 +156,7 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 		if err := appendStateLog(tx, order.ID, 0, models.OrderStatusPendingPayment, userID, "ORDER_CREATED", "订单创建并预占库存"); err != nil {
 			return err
 		}
-		if err := outbox.NewService().Publish(tx, "order", order.ID, "OrderCreated", map[string]interface{}{
+		if err := outbox.Publish(tx, "order", order.ID, "OrderCreated", map[string]interface{}{
 			"orderId":     order.ID,
 			"userId":      order.UserID,
 			"totalAmount": order.TotalAmount,
@@ -217,7 +215,7 @@ func (s Service) CancelPendingOrder(orderID, reason string) error {
 		if err := appendStateLog(tx, order.ID, fromStatus, models.OrderStatusCanceled, order.UserID, "ORDER_TIMEOUT_CANCELED", reason); err != nil {
 			return err
 		}
-		return outbox.NewService().Publish(tx, "order", order.ID, "OrderCanceled", map[string]interface{}{
+		return outbox.Publish(tx, "order", order.ID, "OrderCanceled", map[string]interface{}{
 			"orderId": order.ID,
 			"userId":  order.UserID,
 			"reason":  reason,

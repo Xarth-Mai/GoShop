@@ -14,18 +14,14 @@ echo "项目根目录: ${PROJECT_ROOT}"
 # 创建输出 bin 目录
 mkdir -p "${PROJECT_ROOT}/bin"
 
-# 待编译的服务列表
-SERVICES=(
-    "goshop-user-service"
-    "goshop-product-service"
-    "goshop-inventory-service"
-    "goshop-promotion-service"
-    "goshop-order-service"
-    "goshop-payment-service"
-    "goshop-aftersale-service"
-    "goshop-cart-service"
-    "goshop-scheduler-service"
-)
+# 待编译的服务列表，自动从 cmd 目录推导
+SERVICES=()
+for d in "${PROJECT_ROOT}"/cmd/goshop-*-service; do
+    if [ -d "$d" ]; then
+        SERVICES+=("$(basename "$d")")
+    fi
+done
+
 
 # 确保 GOCACHE 设置合理，避免在沙箱只读环境下报错
 if [ -z "${GOCACHE:-}" ]; then

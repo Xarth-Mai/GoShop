@@ -11,11 +11,9 @@ import (
 
 func TestPublishIdempotent(t *testing.T) {
 	db := testutil.SetupTestDB(t)
-	svc := NewService()
-
 	for i := 0; i < 2; i++ {
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			return svc.Publish(tx, "order", "ORDER-OUTBOX-1", "OrderCreated", map[string]interface{}{
+			return Publish(tx, "order", "ORDER-OUTBOX-1", "OrderCreated", map[string]interface{}{
 				"orderId": "ORDER-OUTBOX-1",
 			})
 		}); err != nil {

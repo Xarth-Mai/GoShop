@@ -249,7 +249,7 @@ func (s Service) markPaid(tx *gorm.DB, source orderPaymentSource, payment models
 	if err := markPaidInSharedMonolithDB(tx, source, payment, event, remark); err != nil {
 		return err
 	}
-	return outbox.NewService().Publish(tx, "payment", payment.ID, "PaymentSucceeded", map[string]interface{}{
+	return outbox.Publish(tx, "payment", payment.ID, "PaymentSucceeded", map[string]interface{}{
 		"paymentOrderId": payment.ID,
 		"orderId":        source.OrderID,
 		"userId":         source.UserID,

@@ -74,18 +74,23 @@ func RegisterOrderServiceRoutes(r *gin.Engine) {
 
 	r.GET("/api/metrics", GetMetrics)
 
+	RegisterSwagger(r)
+
+	RegisterInternalRoutes(r)
+}
+
+func RegisterSwagger(r *gin.Engine) {
 	r.GET("/swagger", func(c *gin.Context) {
 		c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
 	})
 	r.GET("/swagger/*any", func(c *gin.Context) {
-		if c.Param("any") == "" || c.Param("any") == "/" {
+		path := c.Param("any")
+		if path == "" || path == "/" {
 			c.Redirect(http.StatusMovedPermanently, "/swagger/index.html")
 			return
 		}
 		ginSwagger.WrapHandler(swaggerFiles.Handler)(c)
 	})
-
-	RegisterInternalRoutes(r)
 }
 
 func RegisterPaymentServiceRoutes(r *gin.Engine) {

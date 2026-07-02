@@ -12,13 +12,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type Service struct{}
-
-func NewService() Service {
-	return Service{}
-}
-
-func (s Service) Publish(tx *gorm.DB, aggregateType, aggregateID, eventType string, payload any) error {
+// ponytail: remove stateless outbox Service wrapper, use package level function
+func Publish(tx *gorm.DB, aggregateType, aggregateID, eventType string, payload any) error {
 	if aggregateType == "" || aggregateID == "" || eventType == "" {
 		return fmt.Errorf("outbox event requires aggregate and event type")
 	}
