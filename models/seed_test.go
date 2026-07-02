@@ -21,7 +21,7 @@ func openSeedTestDB(t *testing.T, models ...interface{}) *gorm.DB {
 }
 
 func TestSeedProductCatalogDoesNotRequireUserTables(t *testing.T) {
-	db := openSeedTestDB(t, &Category{}, &Spu{}, &Sku{})
+	db := openSeedTestDB(t, &Category{}, &Spu{}, &Sku{}, &Role{}, &Permission{}, &RolePermission{})
 	if err := SeedServiceData(db, "goshop-product-service"); err != nil {
 		t.Fatalf("seed product service data: %v", err)
 	}
@@ -30,7 +30,7 @@ func TestSeedProductCatalogDoesNotRequireUserTables(t *testing.T) {
 	db.Model(&Category{}).Count(&categoryCount)
 	db.Model(&Spu{}).Count(&spuCount)
 	db.Model(&Sku{}).Count(&skuCount)
-	if categoryCount != 4 || spuCount != 4 || skuCount != 10 {
+	if categoryCount != 8 || spuCount != 4 || skuCount != 10 {
 		t.Fatalf("unexpected catalog counts categories=%d spus=%d skus=%d", categoryCount, spuCount, skuCount)
 	}
 }
@@ -52,7 +52,7 @@ func TestSeedPromotionDoesNotRequireUserTablesAndIsIdempotent(t *testing.T) {
 }
 
 func TestSeedUserPasswordMatchesDocumentedPassword(t *testing.T) {
-	db := openSeedTestDB(t, &User{}, &Address{})
+	db := openSeedTestDB(t, &User{}, &Address{}, &Role{}, &Permission{}, &RolePermission{})
 	if err := SeedServiceData(db, "goshop-user-service"); err != nil {
 		t.Fatalf("seed user service data: %v", err)
 	}

@@ -1,0 +1,161 @@
+package handlers
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"GoShop/core"
+	"GoShop/internal/testutil"
+	"GoShop/models"
+
+	"github.com/gin-gonic/gin"
+)
+
+func TestProductReviewWorkflow(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := testutil.SetupTestDB(t)
+
+	// Keep core.DB and core.ReplicaDB reference
+	core.DB = db
+	core.ReplicaDB = db
+
+	// AutoMigrate models
+	err := db.AutoMigrate(&models.User{}, &models.Order{}, &models.OrderItem{}, &models.ProductReview{}, &models.Sku{}, &models.Spu{}, &models.Role{}, &models.Permission{}, &models.RolePermission{})
+	if err != nil {
+		t.Fatalf("AutoMigrate failed: %v", err)
+	}
+
+	// Create test user, SPU, SKU
+	user := models.User{
+		Username:     "buyer",
+		PasswordHash: "pwd",
+		Role:         "user",
+	}
+	db.Create(&user)
+
+	spu := models.Spu{
+		ID:   1,
+		Name: "Test Phone",
+	}
+	db.Create(&spu)
+
+	sku := models.Sku{
+		ID:    1,
+		SpuID: 1,
+		Title: "Test Sku",
+		Price: 1000,
+	}
+	db.Create(&sku)
+
+	// Create completed order for user
+	orderCompleted := models.Order{
+		ID:            "ORDER-COMPLETED",
+		UserID:        user.ID,
+		Status:        models.OrderStatusCompleted,
+		TotalAmount:   1000,
+		PayableAmount: 1000,
+		Items: []models.OrderItem{
+			{
+				SkuID:         sku.ID,
+				Quantity:      1,
+				Price:         1000,
+				PayableAmount: 1000,
+			},
+		},
+	}
+	db.Create(&orderCompleted)
+
+	// Create pending payment order
+	orderPending := models.Order{
+		ID:            "ORDER-PENDING",
+		UserID:        user.ID,
+		Status:        models.OrderStatusPendingPayment,
+		TotalAmount:   1000,
+		PayableAmount: 1000,
+		Items: []models.OrderItem{
+			{
+				SkuID:         sku.ID,
+				Quantity:      1,
+				Price:         1000,
+				PayableAmount: 1000,
+			},
+		},
+	}
+	db.Create(&orderPending)
+
+	// Setup Gin router
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userId", user.ID)
+		c.Set("username", user.Username)
+		c.Set("role", user.Role)
+		c.Next()
+	})
+
+	r.POST("/api/reviews", CreateReview)
+	r.GET("/api/products/:id/reviews", GetProductReviews)
+
+	// 1. Test Reviewing Pending Payment Order (Should fail)
+	t.Run("Pending Order Review Failure", func(t *testing.T) {
+		reqBody := CreateReviewRequest{
+			OrderID: "ORDER-PENDING",
+			SkuID:   sku.ID,
+			Rating:  5,
+			Comment: "Nice",
+		}
+		jsonBytes, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest("POST", "/api/reviews", bytes.NewBuffer(jsonBytes))
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, req)
+
+		if resp.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 Bad Request, got %d. Body: %s", resp.Code, resp.Body.String())
+		}
+	})
+
+	// 2. Test Reviewing Completed Order (Should succeed)
+	t.Run("Completed Order Review Success", func(t *testing.T) {
+		reqBody := CreateReviewRequest{
+			OrderID: "ORDER-COMPLETED",
+			SkuID:   sku.ID,
+			Rating:  5,
+			Comment: "Excellent!",
+		}
+		jsonBytes, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest("POST", "/api/reviews", bytes.NewBuffer(jsonBytes))
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, req)
+
+		if resp.Code != http.StatusOK {
+			t.Errorf("expected 200 OK, got %d. Body: %s", resp.Code, resp.Body.String())
+		}
+
+		// Verify comment is created in database
+		var count int64
+		db.Model(&models.ProductReview{}).Where("order_id = ? AND comment = ?", "ORDER-COMPLETED", "Excellent!").Count(&count)
+		if count != 1 {
+			t.Errorf("expected 1 review, got %d", count)
+		}
+	})
+
+	// 3. Test Duplicate Review (Should fail)
+	t.Run("Duplicate Review Failure", func(t *testing.T) {
+		reqBody := CreateReviewRequest{
+			OrderID: "ORDER-COMPLETED",
+			SkuID:   sku.ID,
+			Rating:  4,
+			Comment: "Second try",
+		}
+		jsonBytes, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest("POST", "/api/reviews", bytes.NewBuffer(jsonBytes))
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, req)
+
+		if resp.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 Bad Request for duplicate, got %d. Body: %s", resp.Code, resp.Body.String())
+		}
+	})
+}

@@ -56,11 +56,58 @@ func AuthMiddleware() gin.HandlerFunc {
 // AdminRequiredMiddleware 要求当前登录用户具备后台管理角色。
 func AdminRequiredMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.GetString("role") != models.UserRoleAdmin {
+		switch c.GetString("role") {
+		case models.UserRoleAdmin, models.UserRoleOperator:
+			c.Next()
+		default:
 			c.JSON(http.StatusForbidden, gin.H{"message": "需要管理员权限"})
+			c.Abort()
+		}
+	}
+}
+
+// PermissionRequiredMiddleware 要求当前登录用户具备相应操作权限。
+func PermissionRequiredMiddleware(permissionCode string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		role := c.GetString("role")
+		if role == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"message": "未登录或登录失效"})
 			c.Abort()
 			return
 		}
+
+		// 1. 如果角色是 admin，直接放行 (Admin 兜底 bypass)
+		if role == models.UserRoleAdmin {
+			c.Next()
+			return
+		}
+
+		// 2. 其他角色去数据库查询权限关联
+		if DB == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+			c.Abort()
+			return
+		}
+
+		var count int64
+		err := ReplicaDB.Table("roles").
+			Joins("JOIN role_permissions rp ON rp.role_id = roles.id").
+			Joins("JOIN permissions p ON p.id = rp.permission_id").
+			Where("roles.name = ? AND p.code = ?", role, permissionCode).
+			Count(&count).Error
+
+		if err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"message": "权限校验失败: " + err.Error()})
+			c.Abort()
+			return
+		}
+
+		if count == 0 {
+			c.JSON(http.StatusForbidden, gin.H{"message": "权限不足，拒绝访问"})
+			c.Abort()
+			return
+		}
+
 		c.Next()
 	}
 }

@@ -266,6 +266,11 @@ The Go implementation also contains local SQLite/GORM fallback handlers in `core
 
 - **Description**: Mark an order refund request as rejected.
 
+#### GET `/api/internal/orders/:id/review-eligibility?userId=:userId&skuId=:skuId`
+
+- **Description**: Check if user has eligibility to review SKU in completed order.
+- **Response**: `{ "eligible": true }`
+
 ### 6. Payment Service (:8106)
 
 #### GET `/api/internal/payments/by-order/:orderId`
@@ -286,6 +291,16 @@ The Go implementation also contains local SQLite/GORM fallback handlers in `core
     "refundOrders": []
   }
   ```
+
+#### GET `/api/internal/aftersales/all-refunds`
+
+- **Description**: Fetch all refund orders for reconciliation/reconciliation reports.
+- **Response**: Array of `RefundOrder` objects.
+
+#### GET `/api/internal/aftersales/pending-count`
+
+- **Description**: Fetch pending aftersale application count for admin dashboard aggregation.
+- **Response**: `{ "count": 1 }`
 
 ### 8. Cart Service (:8108)
 

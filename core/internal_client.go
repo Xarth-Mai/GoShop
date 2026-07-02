@@ -112,21 +112,25 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		if err := db.Where("id = ?", sku.SpuID).First(&spu).Error; err != nil {
 			return err
 		}
+		var category models.Category
+		_ = db.Select("name").First(&category, "id = ?", spu.CategoryID).Error
 
 		summary := struct {
-			SkuID   uint   `json:"skuId"`
-			SpuID   uint   `json:"spuId"`
-			SpuName string `json:"spuName"`
-			SkuName string `json:"skuName"`
-			Price   int    `json:"price"`
-			Image   string `json:"image"`
+			SkuID        uint   `json:"skuId"`
+			SpuID        uint   `json:"spuId"`
+			SpuName      string `json:"spuName"`
+			SkuName      string `json:"skuName"`
+			CategoryName string `json:"categoryName"`
+			Price        int    `json:"price"`
+			Image        string `json:"image"`
 		}{
-			SkuID:   sku.ID,
-			SpuID:   sku.SpuID,
-			SpuName: spu.Name,
-			SkuName: sku.Title,
-			Price:   sku.Price,
-			Image:   spu.MainImage,
+			SkuID:        sku.ID,
+			SpuID:        sku.SpuID,
+			SpuName:      spu.Name,
+			SkuName:      sku.Title,
+			CategoryName: category.Name,
+			Price:        sku.Price,
+			Image:        spu.MainImage,
 		}
 		raw, err := json.Marshal(summary)
 		if err != nil {
@@ -268,6 +272,30 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 				Remark:       "秒杀订单创建并预扣 Redis 库存",
 			}).Error
 		})
+	}
+
+	if targetPort == 8105 && method == "GET" && strings.HasPrefix(path, "/api/internal/orders/") && strings.Contains(path, "/review-eligibility") {
+		parsed, err := url.Parse("http://internal" + path)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(parsed.Path, "/")
+		orderID := parts[len(parts)-2]
+		userID, _ := strconv.Atoi(parsed.Query().Get("userId"))
+		skuID, _ := strconv.Atoi(parsed.Query().Get("skuId"))
+
+		var count int64
+		err = db.Model(&models.Order{}).
+			Joins("JOIN order_items ON order_items.order_id = orders.id").
+			Where("orders.id = ? AND orders.user_id = ? AND orders.status = ? AND order_items.sku_id = ?",
+				orderID, userID, models.OrderStatusCompleted, skuID).
+			Count(&count).Error
+		if err != nil {
+			return err
+		}
+
+		rawBytes, _ := json.Marshal(map[string]interface{}{"eligible": count > 0})
+		return json.Unmarshal(rawBytes, respDest)
 	}
 
 	if targetPort == 8105 && method == "GET" && strings.HasPrefix(path, "/api/internal/orders/") && strings.Contains(path, "/refund-source") {
@@ -542,7 +570,7 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		}
 		return db.Transaction(func(tx *gorm.DB) error {
 			var order models.Order
-			if err := tx.First(&order, "id = ?", orderID).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", orderID).Error; err != nil {
 				return err
 			}
 			if order.AfterSaleStatus == models.AfterSaleStatusRefunded && (order.PayStatus == models.PayStatusRefunded || order.PayStatus == models.PayStatusPartialRefunded) {
@@ -1062,6 +1090,20 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 			return err
 		}
 		raw, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, respDest)
+	}
+
+	if targetPort == 8107 && method == "GET" && path == "/api/internal/aftersales/pending-count" {
+		var count int64
+		if err := db.Model(&models.AfterSaleOrder{}).
+			Where("status = ?", models.AfterSaleStatusApplying).
+			Count(&count).Error; err != nil {
+			return err
+		}
+		raw, err := json.Marshal(map[string]int64{"count": count})
 		if err != nil {
 			return err
 		}

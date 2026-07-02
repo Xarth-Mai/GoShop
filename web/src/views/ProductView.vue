@@ -185,11 +185,29 @@ const fetchStock = async () => {
   }
 }
 
+const productReviews = ref<any[]>([])
+const reviewsPage = ref(1)
+const reviewsTotal = ref(0)
+
+const fetchProductReviews = async () => {
+  try {
+    const res = await signedFetch(`/api/products/${props.id}/reviews?page=${reviewsPage.value}&pageSize=10`)
+    if (res.ok) {
+      const data = await res.json()
+      productReviews.value = data.data || []
+      reviewsTotal.value = data.total || 0
+    }
+  } catch (err) {
+    console.error('获取评价失败:', err)
+  }
+}
+
 onMounted(() => {
   fetchCategories()
   getProduct()
   fetchCoupons()
   fetchUserCoupons()
+  fetchProductReviews()
   
   const idNum = parseInt(props.id)
   if (idNum === 1) {
@@ -379,6 +397,21 @@ const handleStandardPurchase = () => {
         </div>
       </div>
     </div>
+
+    <section class="reviews-section">
+      <div class="reviews-header">
+        <h2>商品评价</h2>
+        <span>{{ reviewsTotal }} 条</span>
+      </div>
+      <div v-if="productReviews.length === 0" class="reviews-empty">暂无评价</div>
+      <article v-for="review in productReviews" :key="review.id" class="review-item">
+        <div class="review-meta">
+          <strong>{{ review.username || '匿名用户' }}</strong>
+          <span>{{ '★'.repeat(review.rating) }}{{ '☆'.repeat(5 - review.rating) }}</span>
+        </div>
+        <p>{{ review.comment }}</p>
+      </article>
+    </section>
   </div>
   <div v-else class="loading-state">
     正在加载商品详情...
@@ -437,6 +470,41 @@ const handleStandardPurchase = () => {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-md);
+}
+
+.reviews-section {
+  margin-top: var(--spacing-xxl);
+  padding-top: var(--spacing-xl);
+  border-top: 1px solid var(--colors-hairline);
+}
+
+.reviews-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--spacing-md);
+}
+
+.reviews-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.reviews-empty {
+  color: var(--colors-muted);
+  padding: var(--spacing-lg) 0;
+}
+
+.review-item {
+  padding: var(--spacing-md) 0;
+  border-bottom: 1px solid var(--colors-hairline);
+}
+
+.review-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-xs);
 }
 
 .meta-header {

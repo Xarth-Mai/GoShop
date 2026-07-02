@@ -151,8 +151,12 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 				})
 			}
 		}
+		remainingAmount := remainingOrderRefundAmount(tx, order)
+		if afterSale.ApplyAmount > remainingAmount {
+			afterSale.ApplyAmount = remainingAmount
+		}
 		if len(afterSale.Items) == 0 || afterSale.ApplyAmount <= 0 {
-			return fmt.Errorf("该订单已无可退商品")
+			return fmt.Errorf("该订单已无可退商品或金额已超上限")
 		}
 		if err := tx.Create(&afterSale).Error; err != nil {
 			return err

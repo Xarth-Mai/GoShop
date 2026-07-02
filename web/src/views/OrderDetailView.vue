@@ -127,6 +127,51 @@ const handleConfirmReceive = async () => {
 	}
 }
 
+const showReviewDialog = ref(false)
+const reviewForm = ref({
+  skuId: 0,
+  skuTitle: '',
+  rating: 5,
+  comment: '',
+  images: '[]'
+})
+
+const openReviewModal = (item: any) => {
+  reviewForm.value = {
+    skuId: item.skuId,
+    skuTitle: item.sku?.title || `SKU ${item.skuId}`,
+    rating: 5,
+    comment: '',
+    images: '[]'
+  }
+  showReviewDialog.value = true
+}
+
+const submitReview = async () => {
+  if (!reviewForm.value.comment) {
+    alert('请输入评价内容')
+    return
+  }
+  const res = await signedFetch('/api/reviews', {
+    method: 'POST',
+    body: JSON.stringify({
+      orderId: orderId.value,
+      skuId: reviewForm.value.skuId,
+      rating: reviewForm.value.rating,
+      comment: reviewForm.value.comment,
+      images: reviewForm.value.images
+    })
+  })
+  if (res.ok) {
+    alert('发表评价成功！')
+    showReviewDialog.value = false
+    await fetchDetail()
+  } else {
+    const data = await res.json()
+    alert(data.message || '评价提交失败')
+  }
+}
+
 onMounted(() => {
   fetchDetail()
   clockTimer = setInterval(() => {
@@ -179,9 +224,12 @@ onUnmounted(() => {
                 <div class="item-name">{{ item.sku?.title || `SKU ${item.skuId}` }}</div>
                 <div class="muted-label">数量 {{ item.quantity }}</div>
               </div>
-              <div class="item-money">
-                <span>{{ money(item.originAmount || item.price * item.quantity) }}</span>
-                <span v-if="item.itemDiscountAmount > 0" class="discount">-{{ money(item.itemDiscountAmount) }}</span>
+              <div style="display: flex; align-items: center; gap: 15px;">
+                <button v-if="order.status === 50" @click="openReviewModal(item)" class="review-btn" style="background: #e67e22; color: white; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 13px;">评价</button>
+                <div class="item-money">
+                  <span>{{ money(item.originAmount || item.price * item.quantity) }}</span>
+                  <span v-if="item.itemDiscountAmount > 0" class="discount">-{{ money(item.itemDiscountAmount) }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -236,6 +284,34 @@ onUnmounted(() => {
           <div class="summary-row"><span>退款单</span><span>{{ refundOrders.length }} 条</span></div>
         </Card>
       </aside>
+    </div>
+    <!-- 商品评价弹窗 -->
+    <div v-if="showReviewDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
+      <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
+        <h3 style="margin-bottom: 15px; font-size: 18px;">发表商品评价</h3>
+        <p style="margin-bottom: 15px; font-weight: bold; color: #f39c12;">评价商品：{{ reviewForm.skuTitle }}</p>
+        
+        <div style="margin-bottom: 15px;">
+          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">评分 (1-5 星)</label>
+          <select v-model="reviewForm.rating" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);">
+            <option :value="5">★★★★★ 5 星 (非常好)</option>
+            <option :value="4">★★★★☆ 4 星 (好)</option>
+            <option :value="3">★★★☆☆ 3 星 (一般)</option>
+            <option :value="2">★★☆☆☆ 2 星 (差)</option>
+            <option :value="1">★☆☆☆☆ 1 星 (非常差)</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 15px;">
+          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">评价内容</label>
+          <textarea v-model="reviewForm.comment" rows="4" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2); resize: vertical;" placeholder="分享您的使用体验..."></textarea>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px;">
+          <button @click="showReviewDialog = false" style="padding: 6px 12px; background: #7f8c8d; border: none; border-radius: 4px; color: white; cursor: pointer;">取消</button>
+          <button @click="submitReview" style="padding: 6px 12px; background: #e67e22; border: none; border-radius: 4px; color: white; cursor: pointer;">提交评价</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

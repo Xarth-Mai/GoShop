@@ -287,3 +287,50 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 		t.Errorf("unexpected refund order: %+v", refundOrder)
 	}
 }
+
+func TestAfterSaleRefundCapping(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	svc := NewService(db)
+	order := setupPaidOrder(t, db, "ORDER-AFTERSALE-CAPPING", 2)
+	item := order.Items[0]
+
+	// 1. 第一笔退款：退 1 个商品 (可退 39900)
+	if err := svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{
+		RefundReason: "cap test 1",
+		Items:        []ApplyItem{{OrderItemID: item.ID, Quantity: 1}},
+	}); err != nil {
+		t.Fatalf("ApplyRefund 1 failed: %v", err)
+	}
+	if err := svc.AuditRefund(order.ID, AuditRequest{Action: "approve"}); err != nil {
+		t.Fatalf("AuditRefund 1 failed: %v", err)
+	}
+
+	// 2. 第二笔退款：尝试退 2 个商品 (但其实只剩 1 个可退)
+	err := svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{
+		RefundReason: "cap test 2",
+		Items:        []ApplyItem{{OrderItemID: item.ID, Quantity: 2}},
+	})
+	if err == nil {
+		t.Fatalf("expected error when refund quantity exceeds remaining")
+	}
+
+	// 3. 正常申请第 2 个商品退款 (可退剩余 39900)
+	if err := svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{
+		RefundReason: "cap test 3",
+		Items:        []ApplyItem{{OrderItemID: item.ID, Quantity: 1}},
+	}); err != nil {
+		t.Fatalf("ApplyRefund 2 failed: %v", err)
+	}
+	if err := svc.AuditRefund(order.ID, AuditRequest{Action: "approve"}); err != nil {
+		t.Fatalf("AuditRefund 2 failed: %v", err)
+	}
+
+	// 4. 第三次申请：已无剩余可退金额
+	err = svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{
+		RefundReason: "cap test 4",
+		Items:        []ApplyItem{{OrderItemID: item.ID, Quantity: 1}},
+	})
+	if err == nil {
+		t.Fatalf("expected error when applying refund for fully refunded order line")
+	}
+}

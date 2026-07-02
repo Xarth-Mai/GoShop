@@ -20,7 +20,7 @@
         }
     }
 
-    @product path /api/categories /api/products /api/products/* /api/admin/products /api/admin/products/* /api/admin/skus/*
+    @product path /api/categories /api/categories/tree /api/products /api/products/* /api/products/*/reviews /api/reviews /api/admin/reviews /api/admin/reviews/* /api/admin/products /api/admin/products/* /api/admin/skus/*
     handle @product {
         reverse_proxy 127.0.0.1:8102 {
             health_uri /health
@@ -56,7 +56,7 @@
         }
     }
 
-    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics /api/admin/orders /api/admin/orders/*
+    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics /api/admin/orders /api/admin/orders/* /api/admin/dashboard/stats
     handle @order {
         reverse_proxy 127.0.0.1:8105 {
             health_uri /health
@@ -65,7 +65,7 @@
         }
     }
 
-    @payment path /api/pay /api/payments /api/payments/*
+    @payment path /api/pay /api/payments /api/payments/* /api/admin/finance/reconciliation
     handle @payment {
         reverse_proxy 127.0.0.1:8106 {
             health_uri /health

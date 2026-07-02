@@ -126,6 +126,21 @@ definitions:
     required:
     - items
     type: object
+  handlers.CategoryNode:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/handlers.CategoryNode'
+        type: array
+      id:
+        type: integer
+      name:
+        type: string
+      parentId:
+        type: integer
+      sortOrder:
+        type: integer
+    type: object
   handlers.CreateOrderReq:
     properties:
       addressId:
@@ -147,6 +162,24 @@ definitions:
         type: string
     required:
     - orderId
+    type: object
+  handlers.CreateReviewRequest:
+    properties:
+      comment:
+        type: string
+      images:
+        description: default "[]"
+        type: string
+      orderId:
+        type: string
+      rating:
+        type: integer
+      skuId:
+        type: integer
+    required:
+    - orderId
+    - rating
+    - skuId
     type: object
   handlers.LoginReq:
     properties:
@@ -766,6 +799,32 @@ paths:
       summary: 设置默认地址
       tags:
       - user
+  /api/admin/dashboard/stats:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 获取后台数据看板
+      tags:
+      - admin
+  /api/admin/finance/reconciliation:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 获取内部财务对账流水
+      tags:
+      - admin
   /api/admin/orders/{id}/refund/audit:
     post:
       consumes:
@@ -793,6 +852,47 @@ paths:
       summary: 审核售后退款
       tags:
       - aftersale
+  /api/admin/reviews:
+    get:
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 每页数量
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 后台获取商品评价
+      tags:
+      - admin
+  /api/admin/reviews/{id}:
+    delete:
+      parameters:
+      - description: 评价 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 后台屏蔽商品评价
+      tags:
+      - admin
   /api/auth/login:
     post:
       consumes:
@@ -976,6 +1076,20 @@ paths:
               $ref: '#/definitions/models.Category'
             type: array
       summary: 获取商品分类
+      tags:
+      - product
+  /api/categories/tree:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/handlers.CategoryNode'
+            type: array
+      summary: 获取树形商品分类
       tags:
       - product
   /api/checkout/preview:
@@ -1245,6 +1359,55 @@ paths:
       summary: 查询商品详情
       tags:
       - product
+  /api/products/{id}/reviews:
+    get:
+      parameters:
+      - description: SPU ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 每页数量
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 获取商品评价列表
+      tags:
+      - review
+  /api/reviews:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 评价参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.CreateReviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: 创建商品评价
+      tags:
+      - review
   /api/seckill:
     post:
       produces:

@@ -31,6 +31,60 @@ func GetCategories(c *gin.Context) {
 	c.JSON(http.StatusOK, categories)
 }
 
+type CategoryNode struct {
+	ID        uint            `json:"id"`
+	ParentID  uint            `json:"parentId"`
+	Name      string          `json:"name"`
+	SortOrder int             `json:"sortOrder"`
+	Children  []*CategoryNode `json:"children"`
+}
+
+// GetCategoriesTree 获取树形商品分类
+// @Summary 获取树形商品分类
+// @Tags product
+// @Produce json
+// @Success 200 {array} CategoryNode
+// @Router /api/categories/tree [get]
+func GetCategoriesTree(c *gin.Context) {
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	var categories []models.Category
+	if err := core.ReplicaDB.Order("sort_order asc").Find(&categories).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		return
+	}
+
+	nodes := make(map[uint]*CategoryNode)
+	for _, cat := range categories {
+		nodes[cat.ID] = &CategoryNode{
+			ID:        cat.ID,
+			ParentID:  cat.ParentID,
+			Name:      cat.Name,
+			SortOrder: cat.SortOrder,
+			Children:  []*CategoryNode{},
+		}
+	}
+
+	var rootNodes []*CategoryNode
+	for _, cat := range categories {
+		node := nodes[cat.ID]
+		if cat.ParentID == 0 {
+			rootNodes = append(rootNodes, node)
+		} else {
+			if parent, ok := nodes[cat.ParentID]; ok {
+				parent.Children = append(parent.Children, node)
+			} else {
+				rootNodes = append(rootNodes, node)
+			}
+		}
+	}
+
+	c.JSON(http.StatusOK, rootNodes)
+}
+
 // GetProducts 分页查询商品
 // @Summary 分页查询商品
 // @Tags product

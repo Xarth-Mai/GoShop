@@ -35,18 +35,24 @@ func RegisterUserServiceRoutes(r *gin.Engine) {
 func RegisterProductServiceRoutes(r *gin.Engine) {
 	api := r.Group("/api")
 	api.GET("/categories", GetCategories)
+	api.GET("/categories/tree", GetCategoriesTree)
 	api.GET("/products", GetProducts)
 	api.GET("/products/:id", GetProduct)
+	api.GET("/products/:id/reviews", GetProductReviews)
 
 	protected := protectedAPI(r)
+	protected.POST("/reviews", CreateReview)
+
 	admin := protected.Group("/admin")
 	admin.Use(core.AdminRequiredMiddleware())
-	admin.GET("/products", AdminGetProducts)
-	admin.POST("/products", AdminCreateProduct)
-	admin.PUT("/products/:id", AdminUpdateProduct)
-	admin.PUT("/products/:id/status", AdminToggleProductStatus)
-	admin.POST("/products/:id/skus", AdminAddSku)
-	admin.PUT("/skus/:id", AdminUpdateSku)
+	admin.GET("/products", core.PermissionRequiredMiddleware("products:write"), AdminGetProducts)
+	admin.POST("/products", core.PermissionRequiredMiddleware("products:write"), AdminCreateProduct)
+	admin.PUT("/products/:id", core.PermissionRequiredMiddleware("products:write"), AdminUpdateProduct)
+	admin.PUT("/products/:id/status", core.PermissionRequiredMiddleware("products:write"), AdminToggleProductStatus)
+	admin.POST("/products/:id/skus", core.PermissionRequiredMiddleware("products:write"), AdminAddSku)
+	admin.PUT("/skus/:id", core.PermissionRequiredMiddleware("products:write"), AdminUpdateSku)
+	admin.GET("/reviews", core.PermissionRequiredMiddleware("reviews:moderate"), AdminGetReviews)
+	admin.DELETE("/reviews/:id", core.PermissionRequiredMiddleware("reviews:moderate"), AdminDeleteReview)
 
 	RegisterInternalRoutes(r)
 }
@@ -83,9 +89,10 @@ func RegisterOrderServiceRoutes(r *gin.Engine) {
 
 	admin := protected.Group("/admin")
 	admin.Use(core.AdminRequiredMiddleware())
-	admin.POST("/orders/:id/ship", ShipOrder)
-	admin.GET("/orders", AdminGetOrders)
-	admin.GET("/orders/:id", AdminGetOrderDetail)
+	admin.POST("/orders/:id/ship", core.PermissionRequiredMiddleware("orders:write"), ShipOrder)
+	admin.GET("/orders", core.PermissionRequiredMiddleware("orders:write"), AdminGetOrders)
+	admin.GET("/orders/:id", core.PermissionRequiredMiddleware("orders:write"), AdminGetOrderDetail)
+	admin.GET("/dashboard/stats", core.PermissionRequiredMiddleware("finance:read"), AdminGetDashboardStats)
 
 	r.GET("/api/metrics", GetMetrics)
 
@@ -100,6 +107,10 @@ func RegisterPaymentServiceRoutes(r *gin.Engine) {
 	protected.GET("/payments/:id", GetPayment)
 	protected.POST("/pay", PayOrder)
 
+	admin := protected.Group("/admin")
+	admin.Use(core.AdminRequiredMiddleware())
+	admin.GET("/finance/reconciliation", core.PermissionRequiredMiddleware("finance:read"), AdminGetReconciliationRecords)
+
 	RegisterInternalRoutes(r)
 }
 
@@ -109,7 +120,7 @@ func RegisterAfterSaleServiceRoutes(r *gin.Engine) {
 
 	admin := protected.Group("/admin")
 	admin.Use(core.AdminRequiredMiddleware())
-	admin.POST("/orders/:id/refund/audit", AuditRefund)
+	admin.POST("/orders/:id/refund/audit", core.PermissionRequiredMiddleware("orders:write"), AuditRefund)
 
 	RegisterInternalRoutes(r)
 }

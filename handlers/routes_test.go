@@ -34,6 +34,13 @@ func TestRegisterRoutes(t *testing.T) {
 		assertRouteRegistered(t, routes, "GET", "/api/addresses")
 		assertRouteRegistered(t, routes, "POST", "/api/orders")
 		assertRouteRegistered(t, routes, "POST", "/api/admin/orders/:id/refund/audit")
+		assertRouteRegistered(t, routes, "GET", "/api/categories/tree")
+		assertRouteRegistered(t, routes, "GET", "/api/products/:id/reviews")
+		assertRouteRegistered(t, routes, "POST", "/api/reviews")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/reviews")
+		assertRouteRegistered(t, routes, "DELETE", "/api/admin/reviews/:id")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/dashboard/stats")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/finance/reconciliation")
 	})
 
 	t.Run("RegisterUserServiceRoutes", func(t *testing.T) {
@@ -52,8 +59,13 @@ func TestRegisterRoutes(t *testing.T) {
 		routes := r.Routes()
 
 		assertRouteRegistered(t, routes, "GET", "/api/categories")
+		assertRouteRegistered(t, routes, "GET", "/api/categories/tree")
 		assertRouteRegistered(t, routes, "GET", "/api/products")
 		assertRouteRegistered(t, routes, "GET", "/api/products/:id")
+		assertRouteRegistered(t, routes, "GET", "/api/products/:id/reviews")
+		assertRouteRegistered(t, routes, "POST", "/api/reviews")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/reviews")
+		assertRouteRegistered(t, routes, "DELETE", "/api/admin/reviews/:id")
 	})
 
 	t.Run("RegisterCartServiceRoutes", func(t *testing.T) {
@@ -85,6 +97,7 @@ func TestRegisterRoutes(t *testing.T) {
 		assertRouteRegistered(t, routes, "POST", "/api/orders")
 		assertRouteRegistered(t, routes, "GET", "/api/orders/:id")
 		assertRouteRegistered(t, routes, "POST", "/api/seckill")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/dashboard/stats")
 	})
 
 	t.Run("RegisterPaymentServiceRoutes", func(t *testing.T) {
@@ -95,6 +108,7 @@ func TestRegisterRoutes(t *testing.T) {
 		assertRouteRegistered(t, routes, "POST", "/api/payments/callback/mock")
 		assertRouteRegistered(t, routes, "POST", "/api/payments")
 		assertRouteRegistered(t, routes, "POST", "/api/pay")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/finance/reconciliation")
 	})
 
 	t.Run("RegisterAfterSaleServiceRoutes", func(t *testing.T) {

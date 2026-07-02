@@ -44,9 +44,12 @@ func InitDB(serviceName string) error {
 	var migrateModels []interface{}
 	switch serviceName {
 	case "goshop-user-service":
-		migrateModels = []interface{}{&models.User{}, &models.Address{}}
+		migrateModels = []interface{}{&models.User{}, &models.Address{}, &models.Role{}, &models.Permission{}, &models.RolePermission{}}
 	case "goshop-product-service":
-		migrateModels = []interface{}{&models.Category{}, &models.Spu{}, &models.Sku{}}
+		migrateModels = []interface{}{
+			&models.Category{}, &models.Spu{}, &models.Sku{}, &models.ProductReview{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
 	case "goshop-inventory-service":
 		migrateModels = []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}}
 	case "goshop-promotion-service":
@@ -56,13 +59,18 @@ func InitDB(serviceName string) error {
 			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
 			&models.OrderStateLog{}, &models.DeadLetterOrder{}, &models.InboxEvent{}, &models.OutboxEvent{},
 			&models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
 		}
 	case "goshop-payment-service":
-		migrateModels = []interface{}{&models.PaymentOrder{}, &models.PaymentTransaction{}, &models.InboxEvent{}, &models.OutboxEvent{}}
+		migrateModels = []interface{}{
+			&models.PaymentOrder{}, &models.PaymentTransaction{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
+		}
 	case "goshop-aftersale-service":
 		migrateModels = []interface{}{
 			&models.AfterSaleOrder{}, &models.AfterSaleItem{}, &models.RefundOrder{},
 			&models.AccountingEntry{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.Role{}, &models.Permission{}, &models.RolePermission{},
 		}
 	case "goshop-cart-service":
 		migrateModels = []interface{}{&models.CartItem{}}
@@ -79,6 +87,7 @@ func InitDB(serviceName string) error {
 			&models.InventoryJournal{}, &models.OutboxEvent{}, &models.InboxEvent{},
 			&models.Address{}, &models.Coupon{}, &models.UserCoupon{}, &models.CartItem{},
 			&models.DeadLetterOrder{}, &models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
+			&models.ProductReview{}, &models.Role{}, &models.Permission{}, &models.RolePermission{},
 		}
 	}
 

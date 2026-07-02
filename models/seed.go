@@ -16,15 +16,26 @@ func SeedServiceData(db *gorm.DB, serviceName string) error {
 		if err != nil {
 			return err
 		}
-		return SeedAddressData(db, userID)
+		if err := SeedAddressData(db, userID); err != nil {
+			return err
+		}
+		return SeedRBACData(db)
 	case "goshop-product-service":
-		return SeedProductCatalog(db)
+		if err := SeedProductCatalog(db); err != nil {
+			return err
+		}
+		return SeedRBACData(db)
 	case "goshop-inventory-service":
 		return SeedInventoryData(db)
 	case "goshop-promotion-service":
 		return SeedPromotionData(db, 1)
 	case "goshop-order-service":
-		return SeedShippingData(db)
+		if err := SeedShippingData(db); err != nil {
+			return err
+		}
+		return SeedRBACData(db)
+	case "goshop-payment-service", "goshop-aftersale-service":
+		return SeedRBACData(db)
 	case "":
 		userID, err := SeedUserData(db)
 		if err != nil {
@@ -42,7 +53,10 @@ func SeedServiceData(db *gorm.DB, serviceName string) error {
 		if err := SeedShippingData(db); err != nil {
 			return err
 		}
-		return SeedInventoryData(db)
+		if err := SeedInventoryData(db); err != nil {
+			return err
+		}
+		return SeedRBACData(db)
 	default:
 		return nil
 	}
@@ -75,39 +89,68 @@ func SeedShippingData(db *gorm.DB) error {
 }
 
 func SeedUserData(db *gorm.DB) (uint, error) {
-	var testUser User
-	err := db.Where("username = ?", "test_user").First(&testUser).Error
-	if err == nil {
-		if testUser.PasswordHash != SeedTestUserPasswordHash {
-			testUser.PasswordHash = SeedTestUserPasswordHash
-			if err := db.Save(&testUser).Error; err != nil {
-				return 0, err
-			}
-		}
-		return testUser.ID, nil
-	}
-	if err != gorm.ErrRecordNotFound {
+	if err := SeedRBACData(db); err != nil {
 		return 0, err
 	}
 
-	testUser = User{
-		Username:     "test_user",
-		PasswordHash: SeedTestUserPasswordHash,
-		Email:        "test@example.com",
-		Role:         UserRoleUser,
-	}
-	if err := db.Create(&testUser).Error; err != nil {
+	var testUser User
+	err := db.Where("username = ?", "test_user").First(&testUser).Error
+	if err == gorm.ErrRecordNotFound {
+		testUser = User{
+			Username:     "test_user",
+			PasswordHash: SeedTestUserPasswordHash,
+			Email:        "test@example.com",
+			Role:         UserRoleUser,
+		}
+		if err := db.Create(&testUser).Error; err != nil {
+			return 0, err
+		}
+	} else if err != nil {
 		return 0, err
 	}
+
+	var adminUser User
+	err = db.Where("username = ?", "admin_user").First(&adminUser).Error
+	if err == gorm.ErrRecordNotFound {
+		adminUser = User{
+			Username:     "admin_user",
+			PasswordHash: SeedTestUserPasswordHash,
+			Email:        "admin@example.com",
+			Role:         UserRoleAdmin,
+		}
+		if err := db.Create(&adminUser).Error; err != nil {
+			return 0, err
+		}
+	}
+
+	var operatorUser User
+	err = db.Where("username = ?", "operator_user").First(&operatorUser).Error
+	if err == gorm.ErrRecordNotFound {
+		operatorUser = User{
+			Username:     "operator_user",
+			PasswordHash: SeedTestUserPasswordHash,
+			Email:        "operator@example.com",
+			Role:         "operator",
+		}
+		if err := db.Create(&operatorUser).Error; err != nil {
+			return 0, err
+		}
+	}
+
 	return testUser.ID, nil
 }
 
 func SeedProductCatalog(db *gorm.DB) error {
 	categories := []Category{
-		{ID: 1, Name: "智能手机", SortOrder: 1},
-		{ID: 2, Name: "笔记本", SortOrder: 2},
-		{ID: 3, Name: "穿戴数码", SortOrder: 3},
-		{ID: 4, Name: "智能平板", SortOrder: 4},
+		{ID: 1, Name: "智能手机", SortOrder: 1, ParentID: 0},
+		{ID: 2, Name: "笔记本", SortOrder: 2, ParentID: 0},
+		{ID: 3, Name: "穿戴数码", SortOrder: 3, ParentID: 0},
+		{ID: 4, Name: "智能平板", SortOrder: 4, ParentID: 0},
+
+		{ID: 5, Name: "5G 手机", SortOrder: 1, ParentID: 1},
+		{ID: 6, Name: "折叠屏", SortOrder: 2, ParentID: 1},
+		{ID: 7, Name: "轻薄本", SortOrder: 1, ParentID: 2},
+		{ID: 8, Name: "游戏本", SortOrder: 2, ParentID: 2},
 	}
 	for _, category := range categories {
 		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&category).Error; err != nil {
@@ -273,4 +316,46 @@ func seedSkus() []Sku {
 		{ID: 9, SpuID: 4, Title: "WiFi (128GB)", Specs: `{"规格": "128GB / 经典灰"}`, Price: 459900, Stock: 30},
 		{ID: 10, SpuID: 4, Title: "Cellular + WiFi (256GB)", Specs: `{"规格": "256GB / 蜂窝版 / 沙丘金"}`, Price: 559900, Stock: 12},
 	}
+}
+
+func SeedRBACData(db *gorm.DB) error {
+	permissions := []Permission{
+		{ID: 1, Code: "products:write", Name: "商品管理写入", Description: "创建、编辑商品及规格，切换上下架状态"},
+		{ID: 2, Code: "orders:write", Name: "订单管理写入", Description: "订单发货"},
+		{ID: 3, Code: "reviews:moderate", Name: "评价管理", Description: "审核与删除商品评价"},
+		{ID: 4, Code: "finance:read", Name: "财务对账读取", Description: "查看资金对账流水"},
+	}
+	for _, p := range permissions {
+		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&p).Error; err != nil {
+			return err
+		}
+	}
+
+	roles := []Role{
+		{ID: 1, Name: "admin", Description: "系统管理员，拥有所有权限"},
+		{ID: 2, Name: "operator", Description: "业务运营人员"},
+		{ID: 3, Name: "user", Description: "普通商城注册用户"},
+	}
+	for _, r := range roles {
+		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&r).Error; err != nil {
+			return err
+		}
+	}
+
+	rolePermissions := []RolePermission{
+		{RoleID: 1, PermissionID: 1},
+		{RoleID: 1, PermissionID: 2},
+		{RoleID: 1, PermissionID: 3},
+		{RoleID: 1, PermissionID: 4},
+
+		{RoleID: 2, PermissionID: 1},
+		{RoleID: 2, PermissionID: 2},
+		{RoleID: 2, PermissionID: 3},
+	}
+	for _, rp := range rolePermissions {
+		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rp).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }

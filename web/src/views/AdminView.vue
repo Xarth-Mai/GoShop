@@ -19,6 +19,8 @@ const navItems = [
   { path: '/admin/dashboard', label: '总览' },
   { path: '/admin/products', label: '商品' },
   { path: '/admin/orders', label: '订单' },
+  { path: '/admin/reviews', label: '评价管理' },
+  { path: '/admin/finance', label: '财务对账' },
   { path: '/admin/users', label: '用户' },
   { path: '/admin/settings', label: '设置' }
 ]
@@ -289,15 +291,116 @@ const saveSku = async () => {
   }
 }
 
+const dashboardStats = ref({
+  ordersCount: 0,
+  todayOrdersCount: 0,
+  todayRevenue: 0,
+  pendingRefundCount: 0,
+  topSoldProducts: [] as Array<{ name: string, count: number }>,
+  recentOrders: [] as OrderInfo[],
+  categorySales: [] as Array<{ name: string, value: number }>
+})
+
+const fetchDashboardStats = async () => {
+  const res = await signedFetch('/api/admin/dashboard/stats')
+  if (res.ok) {
+    const data = await res.json()
+    dashboardStats.value = data
+  }
+}
+
+// ==========================================
+// 评价管理
+// ==========================================
+interface ReviewInfo {
+  id: number
+  userId: number
+  username: string
+  spuId: number
+  orderId: string
+  rating: number
+  comment: string
+  images: string
+  status: number
+  createdAt: string
+}
+
+const reviews = ref<ReviewInfo[]>([])
+const reviewsPage = ref(1)
+const reviewsTotal = ref(0)
+
+const fetchReviews = async () => {
+  if (section.value !== 'reviews') return
+  const res = await signedFetch(`/api/admin/reviews?page=${reviewsPage.value}&pageSize=10`)
+  if (res.ok) {
+    const data = await res.json()
+    reviews.value = data.data || []
+    reviewsTotal.value = data.total || 0
+  }
+}
+
+const hideReview = async (reviewId: number) => {
+  if (!confirm('确定要隐藏/软删除此条评价吗？')) return
+  const res = await signedFetch(`/api/admin/reviews/${reviewId}`, {
+    method: 'DELETE'
+  })
+  if (res.ok) {
+    alert('操作成功')
+    fetchReviews()
+  } else {
+    const data = await res.json()
+    alert(data.message || '操作失败')
+  }
+}
+
+// ==========================================
+// 财务对账
+// ==========================================
+interface ReconRecord {
+  type: string
+  id: string
+  orderId: string
+  amount: number
+  status: string
+  channelTradeNo: string
+  createdAt: string
+}
+
+const financeData = ref({
+  records: [] as ReconRecord[],
+  totalPayments: 0,
+  totalRefunds: 0,
+  netRevenue: 0
+})
+
+const fetchFinanceReconciliation = async () => {
+  if (section.value !== 'finance') return
+  const res = await signedFetch('/api/admin/finance/reconciliation')
+  if (res.ok) {
+    const data = await res.json()
+    financeData.value = data
+  }
+}
+
 const loadSectionData = () => {
-  if (section.value === 'dashboard') fetchMetrics()
-  else if (section.value === 'orders') fetchOrders()
-  else if (section.value === 'products') fetchProducts()
+  if (section.value === 'dashboard') {
+    fetchMetrics()
+    fetchDashboardStats()
+  } else if (section.value === 'orders') {
+    fetchOrders()
+  } else if (section.value === 'products') {
+    fetchProducts()
+  } else if (section.value === 'reviews') {
+    fetchReviews()
+  } else if (section.value === 'finance') {
+    fetchFinanceReconciliation()
+  }
 }
 
 watch(section, loadSectionData)
 watch(ordersPage, fetchOrders)
 watch(productsPage, fetchProducts)
+watch(reviewsPage, fetchReviews)
 watch(selectedStatusFilter, () => {
   ordersPage.value = 1
   fetchOrders()
@@ -333,8 +436,90 @@ onMounted(loadSectionData)
         <div class="stats">
           <div><span>已支付订单</span><strong>{{ metrics.ordersPaid }}</strong></div>
           <div><span>总销售额</span><strong>¥{{ metrics.revenue }}</strong></div>
-          <div><span>锁定库存</span><strong>{{ metrics.lockStock }}</strong></div>
+          <div><span>今日新增订单</span><strong>{{ dashboardStats.todayOrdersCount }}</strong></div>
+          <div><span>今日销售额</span><strong>¥{{ (dashboardStats.todayRevenue / 100).toFixed(2) }}</strong></div>
+          <div><span>待处理退款</span><strong>{{ dashboardStats.pendingRefundCount }}</strong></div>
           <div><span>秒杀库存</span><strong>{{ metrics.seckillStock }}</strong></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 30px;">
+          <!-- 热销排行 -->
+          <div class="sub-panel" style="background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px;">
+            <h3 style="margin-bottom: 10px;">🔥 热销商品排行</h3>
+            <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+              <thead>
+                <tr>
+                  <th style="text-align: left; padding: 8px;">商品名称</th>
+                  <th style="text-align: right; padding: 8px;">销量</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in dashboardStats.topSoldProducts" :key="item.name">
+                  <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ item.name }}</td>
+                  <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; font-weight: bold;">{{ item.count }}</td>
+                </tr>
+                <tr v-if="!dashboardStats.topSoldProducts || dashboardStats.topSoldProducts.length === 0">
+                  <td colspan="2" style="text-align: center; padding: 15px; color: #888;">暂无销售数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 分类销售分布 -->
+          <div class="sub-panel" style="background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px;">
+            <h3 style="margin-bottom: 10px;">📊 商品分类销售构成</h3>
+            <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+              <thead>
+                <tr>
+                  <th style="text-align: left; padding: 8px;">分类名称</th>
+                  <th style="text-align: right; padding: 8px;">累计销售额</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in dashboardStats.categorySales" :key="item.name">
+                  <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ item.name }}</td>
+                  <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; font-weight: bold; color: #4caf50;">
+                    ¥{{ (item.value / 100).toFixed(2) }}
+                  </td>
+                </tr>
+                <tr v-if="!dashboardStats.categorySales || dashboardStats.categorySales.length === 0">
+                  <td colspan="2" style="text-align: center; padding: 15px; color: #888;">暂无分类数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 近期订单 -->
+        <div class="sub-panel" style="background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px; margin-top: 20px;">
+          <h3 style="margin-bottom: 10px;">🕒 近期订单流水</h3>
+          <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+            <thead>
+              <tr>
+                <th style="text-align: left; padding: 8px;">订单号</th>
+                <th style="text-align: left; padding: 8px;">下单时间</th>
+                <th style="text-align: right; padding: 8px;">金额</th>
+                <th style="text-align: center; padding: 8px;">状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="order in dashboardStats.recentOrders" :key="order.id">
+                <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ order.id }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ new Date(order.createdAt).toLocaleString() }}</td>
+                <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; font-weight: bold;">
+                  ¥{{ (order.totalAmount / 100).toFixed(2) }}
+                </td>
+                <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
+                  <span :class="'status-badge status-' + order.status">
+                    {{ order.status === 10 ? '待支付' : order.status === 20 ? '已支付' : order.status === 30 ? '已发货' : order.status === 50 ? '已完成' : '其他' }}
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="!dashboardStats.recentOrders || dashboardStats.recentOrders.length === 0">
+                <td colspan="4" style="text-align: center; padding: 15px; color: #888;">暂无订单</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -482,6 +667,98 @@ onMounted(loadSectionData)
       <section v-else-if="section === 'users'" class="panel">
         <h2>用户管理</h2>
         <p>用户管理目前仅供只读浏览。可以在数据库查阅详情。</p>
+      </section>
+
+      <!-- 评价管理 -->
+      <section v-else-if="section === 'reviews'" class="panel">
+        <h2>商品评价管理</h2>
+        <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+          <thead>
+            <tr>
+              <th style="text-align: left; padding: 10px;">ID</th>
+              <th style="text-align: left; padding: 10px;">用户</th>
+              <th style="text-align: left; padding: 10px;">商品SPU ID</th>
+              <th style="text-align: left; padding: 10px;">订单号</th>
+              <th style="text-align: center; padding: 10px;">评分</th>
+              <th style="text-align: left; padding: 10px;">评语</th>
+              <th style="text-align: center; padding: 10px;">状态</th>
+              <th style="text-align: center; padding: 10px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in reviews" :key="r.id">
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ r.id }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ r.username }} (ID: {{ r.userId }})</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ r.spuId }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ r.orderId }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center; color: #ff9800;">{{ '★'.repeat(r.rating) }}{{ '☆'.repeat(5 - r.rating) }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ r.comment }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
+                <span v-if="r.status === 1" style="color: #4caf50;">正常显示</span>
+                <span v-else style="color: #f44336;">已屏蔽</span>
+              </td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
+                <button v-if="r.status === 1" @click="hideReview(r.id)" class="action-btn-gray" style="background: #f44336; color: #fff; padding: 4px 8px; border: none; border-radius: 4px; cursor: pointer;">屏蔽</button>
+                <span v-else>-</span>
+              </td>
+            </tr>
+            <tr v-if="reviews.length === 0">
+              <td colspan="8" style="text-align: center; padding: 20px; color: #888;">暂无商品评价</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pagination" v-if="reviewsTotal > 10" style="margin-top: 15px;">
+          <button :disabled="reviewsPage <= 1" @click="reviewsPage--">上一页</button>
+          <span>第 {{ reviewsPage }} 页 / 共 {{ Math.ceil(reviewsTotal / 10) }} 页</span>
+          <button :disabled="reviewsPage * 10 >= reviewsTotal" @click="reviewsPage++">下一页</button>
+        </div>
+      </section>
+
+      <!-- 财务对账 -->
+      <section v-else-if="section === 'finance'" class="panel">
+        <h2>财务对账</h2>
+        <div class="stats" style="margin-top: 15px;">
+          <div><span>累计支付总额</span><strong style="color: #4caf50;">¥{{ (financeData.totalPayments / 100).toFixed(2) }}</strong></div>
+          <div><span>累计退款总额</span><strong style="color: #f44336;">¥{{ (financeData.totalRefunds / 100).toFixed(2) }}</strong></div>
+          <div><span>净营业额</span><strong style="color: #2196f3;">¥{{ (financeData.netRevenue / 100).toFixed(2) }}</strong></div>
+        </div>
+
+        <h3 style="margin-top: 25px; margin-bottom: 10px;">📋 资金对账流水明细</h3>
+        <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 10px;">
+          <thead>
+            <tr>
+              <th style="text-align: left; padding: 10px;">时间</th>
+              <th style="text-align: left; padding: 10px;">对账单ID</th>
+              <th style="text-align: left; padding: 10px;">关联订单号</th>
+              <th style="text-align: center; padding: 10px;">流向类型</th>
+              <th style="text-align: right; padding: 10px;">交易金额</th>
+              <th style="text-align: left; padding: 10px;">通道交易单号</th>
+              <th style="text-align: center; padding: 10px;">状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="rec in financeData.records" :key="rec.id">
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ new Date(rec.createdAt).toLocaleString() }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ rec.id }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ rec.orderId }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
+                <span v-if="rec.type === 'payment'" style="color: #4caf50; font-weight: bold;">收款(+)</span>
+                <span v-else style="color: #f44336; font-weight: bold;">退款(-)</span>
+              </td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; font-weight: bold;">
+                ¥{{ (rec.amount / 100).toFixed(2) }}
+              </td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05);">{{ rec.channelTradeNo || 'N/A' }}</td>
+              <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
+                <span v-if="rec.status === 'paid' || rec.status === 'success'" style="color: #4caf50;">成功</span>
+                <span v-else style="color: #ff9800;">{{ rec.status }}</span>
+              </td>
+            </tr>
+            <tr v-if="!financeData.records || financeData.records.length === 0">
+              <td colspan="7" style="text-align: center; padding: 20px; color: #888;">暂无对账数据</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       <section v-else class="panel">

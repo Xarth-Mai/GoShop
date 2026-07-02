@@ -387,3 +387,40 @@ INSERT INTO skus (id, spu_id, title, specs, price, stock, sales_volume) VALUES
 (9, 4, 'WiFi (128GB)', '{"规格": "128GB / 经典灰"}', 459900, 30, 0),
 (10, 4, 'Cellular + WiFi (256GB)', '{"规格": "256GB / 蜂窝版 / 沙丘金"}', 559900, 12, 0)
 ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    username VARCHAR(64) NOT NULL,
+    spu_id INTEGER NOT NULL REFERENCES spus(id),
+    sku_id INTEGER NOT NULL REFERENCES skus(id),
+    order_id VARCHAR(64) NOT NULL,
+    rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+    comment TEXT,
+    images JSONB DEFAULT '[]',
+    status INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uniq_user_order_sku UNIQUE (user_id, order_id, sku_id)
+);
+CREATE INDEX IF NOT EXISTS idx_product_reviews_spu ON product_reviews(spu_id);
+
+CREATE TABLE IF NOT EXISTS roles (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(64) UNIQUE NOT NULL,
+    description VARCHAR(256),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS permissions (
+    id SERIAL PRIMARY KEY,
+    code VARCHAR(64) UNIQUE NOT NULL,
+    name VARCHAR(64) NOT NULL,
+    description VARCHAR(256),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+    role_id INTEGER NOT NULL REFERENCES roles(id),
+    permission_id INTEGER NOT NULL REFERENCES permissions(id),
+    PRIMARY KEY (role_id, permission_id)
+);

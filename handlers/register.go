@@ -28,8 +28,10 @@ func RegisterRoutes(r *gin.Engine) {
 		api.GET("/coupons", GetCoupons)
 		api.POST("/payments/callback/mock", MockPaymentCallback)
 		api.GET("/categories", GetCategories)
+		api.GET("/categories/tree", GetCategoriesTree)
 		api.GET("/products", GetProducts)
 		api.GET("/products/:id", GetProduct)
+		api.GET("/products/:id/reviews", GetProductReviews)
 		api.GET("/metrics", GetMetrics)
 		api.POST("/reset", Reset)
 
@@ -57,6 +59,9 @@ func RegisterRoutes(r *gin.Engine) {
 			protected.DELETE("/cart/:skuId", RemoveFromCart)
 			protected.POST("/cart/sync", SyncCart)
 
+			// 商品评价
+			protected.POST("/reviews", CreateReview)
+
 			// 订单管理
 			protected.POST("/checkout/preview", PreviewCheckout)
 			protected.POST("/orders", CreateOrder)
@@ -75,20 +80,28 @@ func RegisterRoutes(r *gin.Engine) {
 			admin := protected.Group("/admin")
 			admin.Use(core.AdminRequiredMiddleware())
 			{
-				admin.POST("/orders/:id/refund/audit", AuditRefund)
-				admin.POST("/orders/:id/ship", ShipOrder)
+				admin.POST("/orders/:id/refund/audit", core.PermissionRequiredMiddleware("orders:write"), AuditRefund)
+				admin.POST("/orders/:id/ship", core.PermissionRequiredMiddleware("orders:write"), ShipOrder)
 
 				// 商品管理
-				admin.GET("/products", AdminGetProducts)
-				admin.POST("/products", AdminCreateProduct)
-				admin.PUT("/products/:id", AdminUpdateProduct)
-				admin.PUT("/products/:id/status", AdminToggleProductStatus)
-				admin.POST("/products/:id/skus", AdminAddSku)
-				admin.PUT("/skus/:id", AdminUpdateSku)
+				admin.GET("/products", core.PermissionRequiredMiddleware("products:write"), AdminGetProducts)
+				admin.POST("/products", core.PermissionRequiredMiddleware("products:write"), AdminCreateProduct)
+				admin.PUT("/products/:id", core.PermissionRequiredMiddleware("products:write"), AdminUpdateProduct)
+				admin.PUT("/products/:id/status", core.PermissionRequiredMiddleware("products:write"), AdminToggleProductStatus)
+				admin.POST("/products/:id/skus", core.PermissionRequiredMiddleware("products:write"), AdminAddSku)
+				admin.PUT("/skus/:id", core.PermissionRequiredMiddleware("products:write"), AdminUpdateSku)
 
 				// 订单管理
-				admin.GET("/orders", AdminGetOrders)
-				admin.GET("/orders/:id", AdminGetOrderDetail)
+				admin.GET("/orders", core.PermissionRequiredMiddleware("orders:write"), AdminGetOrders)
+				admin.GET("/orders/:id", core.PermissionRequiredMiddleware("orders:write"), AdminGetOrderDetail)
+
+				// 评价管理
+				admin.GET("/reviews", core.PermissionRequiredMiddleware("reviews:moderate"), AdminGetReviews)
+				admin.DELETE("/reviews/:id", core.PermissionRequiredMiddleware("reviews:moderate"), AdminDeleteReview)
+
+				// 看板与财务对账
+				admin.GET("/dashboard/stats", core.PermissionRequiredMiddleware("finance:read"), AdminGetDashboardStats)
+				admin.GET("/finance/reconciliation", core.PermissionRequiredMiddleware("finance:read"), AdminGetReconciliationRecords)
 			}
 		}
 	}

@@ -31,6 +31,7 @@ func RegisterInternalRoutes(r *gin.Engine) {
 		internal.POST("/orders/seckill-create", internalCreateSeckillOrder)
 		internal.GET("/orders/:id/payment-source", internalGetOrderPaymentSource)
 		internal.GET("/orders/:id/refund-source", internalGetOrderRefundSource)
+		internal.GET("/orders/:id/review-eligibility", internalGetReviewEligibility)
 		internal.POST("/orders/:id/cancel-pending", internalCancelPendingOrder)
 		internal.POST("/orders/:id/refund-apply", internalApplyOrderRefund)
 		internal.POST("/orders/:id/refund-complete", internalCompleteOrderRefund)
@@ -56,6 +57,8 @@ func RegisterInternalRoutes(r *gin.Engine) {
 		// 4. 支付与售后服务接口
 		internal.GET("/payments/by-order/:orderId", internalGetPaymentByOrder)
 		internal.GET("/aftersales/by-order/:orderId", internalGetAfterSalesByOrder)
+		internal.GET("/aftersales/pending-count", internalGetPendingAfterSaleCount)
+		internal.GET("/aftersales/all-refunds", internalGetAllRefunds)
 	}
 }
 
@@ -80,12 +83,13 @@ func internalGetProductSku(c *gin.Context) {
 }
 
 type InternalProductCartSummary struct {
-	SkuID   uint   `json:"skuId"`
-	SpuID   uint   `json:"spuId"`
-	SpuName string `json:"spuName"`
-	SkuName string `json:"skuName"`
-	Price   int    `json:"price"`
-	Image   string `json:"image"`
+	SkuID        uint   `json:"skuId"`
+	SpuID        uint   `json:"spuId"`
+	SpuName      string `json:"spuName"`
+	SkuName      string `json:"skuName"`
+	CategoryName string `json:"categoryName"`
+	Price        int    `json:"price"`
+	Image        string `json:"image"`
 }
 
 type InternalOrderPaymentSource struct {
@@ -220,6 +224,37 @@ func internalGetOrderRefundSource(c *gin.Context) {
 		AfterSaleStatus: order.AfterSaleStatus,
 		Items:           items,
 	})
+}
+
+func internalGetReviewEligibility(c *gin.Context) {
+	orderID := c.Param("id")
+	userIDStr := c.Query("userId")
+	skuIDStr := c.Query("skuId")
+
+	userID, err := strconv.Atoi(userIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"eligible": false, "message": "invalid userId"})
+		return
+	}
+	skuID, err := strconv.Atoi(skuIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"eligible": false, "message": "invalid skuId"})
+		return
+	}
+
+	var count int64
+	err = core.ReplicaDB.Model(&models.Order{}).
+		Joins("JOIN order_items ON order_items.order_id = orders.id").
+		Where("orders.id = ? AND orders.user_id = ? AND orders.status = ? AND order_items.sku_id = ?",
+			orderID, userID, models.OrderStatusCompleted, skuID).
+		Count(&count).Error
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"eligible": false, "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"eligible": count > 0})
 }
 
 type InternalCancelPendingOrderReq struct {
@@ -374,7 +409,7 @@ func internalApplyOrderRefund(c *gin.Context) {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ? AND user_id = ?", orderID, req.UserID).Error; err != nil {
 			return err
 		}
-		if order.Status != models.OrderStatusPaid || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
+		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 			return fmt.Errorf("该订单当前状态不支持申请退款")
 		}
 		fromStatus := order.Status
@@ -620,13 +655,17 @@ func internalGetProductCartSummary(c *gin.Context) {
 		return
 	}
 
+	var category models.Category
+	_ = core.ReplicaDB.Select("name").First(&category, "id = ?", spu.CategoryID).Error
+
 	c.JSON(http.StatusOK, InternalProductCartSummary{
-		SkuID:   sku.ID,
-		SpuID:   sku.SpuID,
-		SpuName: spu.Name,
-		SkuName: sku.Title,
-		Price:   sku.Price,
-		Image:   spu.MainImage,
+		SkuID:        sku.ID,
+		SpuID:        sku.SpuID,
+		SpuName:      spu.Name,
+		SkuName:      sku.Title,
+		CategoryName: category.Name,
+		Price:        sku.Price,
+		Image:        spu.MainImage,
 	})
 }
 
@@ -875,4 +914,24 @@ func internalGetSkuInventory(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"available": stock})
+}
+
+func internalGetAllRefunds(c *gin.Context) {
+	var refunds []models.RefundOrder
+	if err := core.ReplicaDB.Find(&refunds).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, refunds)
+}
+
+func internalGetPendingAfterSaleCount(c *gin.Context) {
+	var count int64
+	if err := core.ReplicaDB.Model(&models.AfterSaleOrder{}).
+		Where("status = ?", models.AfterSaleStatusApplying).
+		Count(&count).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"count": count})
 }
