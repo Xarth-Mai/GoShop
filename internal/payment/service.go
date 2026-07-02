@@ -122,15 +122,7 @@ func (s Service) HandleMockCallback(req MockCallbackRequest) (string, error) {
 	if req.PaymentOrderID == "" {
 		req.PaymentOrderID = PaymentOrderID(req.OrderID)
 	}
-	if req.EventID == "" {
-		req.EventID = "mock-callback:" + req.PaymentOrderID
-	}
-	if req.ChannelTradeNo == "" {
-		req.ChannelTradeNo = "MOCK-CB-" + req.PaymentOrderID
-	}
-	if req.Status == "" {
-		req.Status = "paid"
-	}
+	req.EventID, req.ChannelTradeNo, req.Status = FormatMockCallback(req.PaymentOrderID, req.EventID, req.ChannelTradeNo, req.Status)
 
 	raw, _ := json.Marshal(req)
 	var orderID string
@@ -213,28 +205,7 @@ func CreateMockPaymentOrder(tx *gorm.DB, order models.Order) (models.PaymentOrde
 	})
 }
 
-func CreateMockPaymentOrderFromSource(tx *gorm.DB, source orderPaymentSource) (models.PaymentOrder, error) {
-	payment := models.PaymentOrder{
-		ID:             PaymentOrderID(source.OrderID),
-		OrderID:        source.OrderID,
-		UserID:         source.UserID,
-		Channel:        models.PaymentChannelMock,
-		Amount:         source.TotalAmount,
-		Currency:       "CNY",
-		Status:         models.PaymentStatusCreated,
-		IdempotencyKey: "mock:create:" + source.OrderID,
-	}
 
-	var existing models.PaymentOrder
-	err := tx.Where("id = ?", payment.ID).First(&existing).Error
-	if err == nil {
-		return existing, nil
-	}
-	if err != gorm.ErrRecordNotFound {
-		return payment, err
-	}
-	return payment, tx.Create(&payment).Error
-}
 
 func (s Service) markPaid(tx *gorm.DB, source orderPaymentSource, payment models.PaymentOrder, channelTradeNo, event, remark string) error {
 	now := time.Now()

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"GoShop/config"
@@ -23,6 +25,9 @@ import (
 // @host            localhost:3233
 // @BasePath        /
 func main() {
+	rootCtx, rootCancel := context.WithCancel(context.Background())
+	defer rootCancel()
+
 	// 1. 初始化结构化日志 Zap
 	core.InitLogger()
 	defer core.Logger.Sync()
@@ -74,7 +79,10 @@ func main() {
 	r.Use(core.MetricsMiddleware())
 
 	// 启动高可用延迟队列后台可靠 Worker
-	go handlers.StartReliableDelayQueueWorker()
+	go handlers.StartReliableDelayQueueWorker(rootCtx)
+
+	// 启动自动签收任务
+	go handlers.SweepAutoConfirmReceive(rootCtx)
 
 	// 6. 静态资源与前端合一托管
 	r.Static("/assets", "./web/dist/assets")
@@ -151,8 +159,29 @@ func main() {
 
 	// 启动 HTTP 服务
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	core.Logger.Info("GoShop 后端业务服务已就绪，正在启动监听...", zap.String("address", addr))
-	if err := r.Run(addr); err != nil {
-		core.Logger.Fatal("GoShop 服务启动失败", zap.Error(err))
+	srv := &http.Server{
+		Addr:    addr,
+		Handler: r,
 	}
+
+	go func() {
+		core.Logger.Info("GoShop 后端业务服务已就绪，正在启动监听...", zap.String("address", addr))
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			core.Logger.Fatal("GoShop 服务启动失败", zap.Error(err))
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	core.Logger.Info("正在关闭 GoShop 后端业务服务...")
+
+	rootCancel()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		core.Logger.Fatal("GoShop 服务强制关闭", zap.Error(err))
+	}
+	core.Logger.Info("GoShop 服务已优雅退出")
 }

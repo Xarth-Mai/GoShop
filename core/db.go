@@ -55,6 +55,7 @@ func InitDB(serviceName string) error {
 		migrateModels = []interface{}{
 			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
 			&models.OrderStateLog{}, &models.DeadLetterOrder{}, &models.InboxEvent{}, &models.OutboxEvent{},
+			&models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
 		}
 	case "goshop-payment-service":
 		migrateModels = []interface{}{&models.PaymentOrder{}, &models.PaymentTransaction{}, &models.InboxEvent{}, &models.OutboxEvent{}}
@@ -77,7 +78,7 @@ func InitDB(serviceName string) error {
 			&models.AfterSaleItem{}, &models.SkuInventory{}, &models.InventoryReservation{},
 			&models.InventoryJournal{}, &models.OutboxEvent{}, &models.InboxEvent{},
 			&models.Address{}, &models.Coupon{}, &models.UserCoupon{}, &models.CartItem{},
-			&models.DeadLetterOrder{},
+			&models.DeadLetterOrder{}, &models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
 		}
 	}
 
@@ -90,6 +91,12 @@ func InitDB(serviceName string) error {
 	switch serviceName {
 	case "", "goshop-order-service":
 		if err := migrateLegacyOrderStatuses(DB); err != nil {
+			return err
+		}
+	}
+	switch serviceName {
+	case "", "goshop-product-service":
+		if err := migrateProductSearchVector(DB); err != nil {
 			return err
 		}
 	}
@@ -122,6 +129,22 @@ func InitDB(serviceName string) error {
 		ReplicaDB = DB
 	}
 
+	return nil
+}
+
+func migrateProductSearchVector(db *gorm.DB) error {
+	if db.Dialector.Name() != "postgres" {
+		return nil
+	}
+	statements := []string{
+		"ALTER TABLE spus ADD COLUMN IF NOT EXISTS search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(name,'') || ' ' || coalesce(subtitle,''))) STORED",
+		"CREATE INDEX IF NOT EXISTS idx_spus_search ON spus USING GIN(search_vector)",
+	}
+	for _, stmt := range statements {
+		if err := db.Exec(stmt).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

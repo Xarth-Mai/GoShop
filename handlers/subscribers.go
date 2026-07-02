@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -32,7 +33,7 @@ type PaymentSucceededPayload struct {
 }
 
 // RegisterOrderServiceSubscribers 注册订单微服务的 NATS 消费者
-func RegisterOrderServiceSubscribers() {
+func RegisterOrderServiceSubscribers(ctx context.Context) {
 	if core.NATSConn == nil {
 		return
 	}
@@ -90,7 +91,7 @@ func RegisterOrderServiceSubscribers() {
 }
 
 // RegisterInventoryServiceSubscribers 注册库存微服务的 NATS 消费者
-func RegisterInventoryServiceSubscribers() {
+func RegisterInventoryServiceSubscribers(ctx context.Context) {
 	if core.NATSConn == nil {
 		return
 	}
@@ -127,7 +128,7 @@ func RegisterInventoryServiceSubscribers() {
 }
 
 // RegisterPromotionServiceSubscribers 注册营销/优惠券微服务的 NATS 消费者
-func RegisterPromotionServiceSubscribers() {
+func RegisterPromotionServiceSubscribers(ctx context.Context) {
 	if core.NATSConn == nil {
 		return
 	}

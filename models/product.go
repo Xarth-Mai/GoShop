@@ -157,10 +157,10 @@ func SeedProducts(db *gorm.DB) error {
 	if couponCount == 0 {
 		now := time.Now()
 		coupons := []Coupon{
-			{ID: 1, Name: "10元无门槛券", Type: 3, Value: 1000, MinAmount: 0, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-			{ID: 2, Name: "满500减50优惠券", Type: 1, Value: 5000, MinAmount: 50000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-			{ID: 3, Name: "满1000打9折优惠券", Type: 2, Value: 90, MinAmount: 100000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-			{ID: 4, Name: "满150减15券", Type: 1, Value: 1500, MinAmount: 15000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+			{ID: 1, Name: "10元无门槛券", Type: 3, Value: 1000, MinAmount: 0, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+			{ID: 2, Name: "满500减50优惠券", Type: 1, Value: 5000, MinAmount: 50000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+			{ID: 3, Name: "满1000打9折优惠券", Type: 2, Value: 90, MinAmount: 100000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+			{ID: 4, Name: "满150减15券", Type: 1, Value: 1500, MinAmount: 15000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
 		}
 		for _, cp := range coupons {
 			if err := db.Create(&cp).Error; err != nil {

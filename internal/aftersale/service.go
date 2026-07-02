@@ -63,7 +63,7 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 		if err != nil {
 			return err
 		}
-		if order.Status != models.OrderStatusPaid || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
+		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 			return fmt.Errorf("该订单当前状态不支持申请退款")
 		}
 		var applyingCount int64
@@ -202,15 +202,16 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 	}
 
 	now := time.Now()
+	refundID, channelRefundNo := payment.ProcessMockRefund(afterSale.ID)
 	refund := models.RefundOrder{
-		ID:              "REF-" + afterSale.ID,
+		ID:              refundID,
 		PaymentOrderID:  payment.PaymentOrderID(order.OrderID),
 		OrderID:         order.OrderID,
 		AfterSaleID:     afterSale.ID,
 		Amount:          afterSale.ApplyAmount,
 		Reason:          afterSale.Reason,
 		Status:          models.RefundStatusSuccess,
-		ChannelRefundNo: "MOCK-REF-" + afterSale.ID,
+		ChannelRefundNo: channelRefundNo,
 		IdempotencyKey:  "mock:refund:" + afterSale.ID,
 		RefundedAt:      &now,
 	}

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"GoShop/config"
@@ -21,7 +23,7 @@ type ServiceOptions struct {
 	Name        string
 	DefaultPort int
 	SeedData    bool
-	Background  func()
+	Background  func(ctx context.Context)
 	Register    func(*gin.Engine)
 }
 
@@ -63,26 +65,50 @@ func RunService(opts ServiceOptions) {
 	registerHealth(r, opts.Name)
 	r.GET("/metrics", core.ExportMetrics)
 
+	rootCtx, rootCancel := context.WithCancel(context.Background())
+	defer rootCancel()
+
 	if opts.Register != nil {
 		opts.Register(r)
 	}
 	if opts.Background != nil {
-		go opts.Background()
+		go opts.Background(rootCtx)
 	}
 
 	if core.DB != nil && opts.Name != "goshop-scheduler-service" {
 		go func() {
 			time.Sleep(1 * time.Second)
 			core.Logger.Info("Auto starting local outbox publisher", zap.String("service", opts.Name))
-			outbox.NewPublisher(core.DB, core.Logger).Start(context.Background())
+			outbox.NewPublisher(core.DB, core.Logger).Start(rootCtx)
 		}()
 	}
 
 	addr := serviceAddr(opts.DefaultPort)
-	core.Logger.Info("GoShop service starting", zap.String("service", opts.Name), zap.String("addr", addr))
-	if err := r.Run(addr); err != nil {
-		core.Logger.Fatal("服务启动失败", zap.String("service", opts.Name), zap.Error(err))
+	srv := &http.Server{
+		Addr:    addr,
+		Handler: r,
 	}
+
+	go func() {
+		core.Logger.Info("GoShop service starting", zap.String("service", opts.Name), zap.String("addr", addr))
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			core.Logger.Fatal("服务启动失败", zap.String("service", opts.Name), zap.Error(err))
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	core.Logger.Info("Shutting down service...", zap.String("service", opts.Name))
+
+	rootCancel()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		core.Logger.Fatal("Server forced to shutdown", zap.String("service", opts.Name), zap.Error(err))
+	}
+	core.Logger.Info("Service exited gracefully", zap.String("service", opts.Name))
 }
 
 func registerHealth(r *gin.Engine, serviceName string) {

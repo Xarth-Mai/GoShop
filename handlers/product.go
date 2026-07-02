@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"unicode"
 
 	"GoShop/core"
 	"GoShop/models"
@@ -67,7 +68,11 @@ func GetProducts(c *gin.Context) {
 		}
 	}
 	if keyword != "" {
-		query = query.Where("name LIKE ? OR subtitle LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+		if containsChinese(keyword) {
+			query = query.Where("name LIKE ? OR subtitle LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+		} else {
+			query = query.Where("search_vector @@ plainto_tsquery('simple', ?)", keyword)
+		}
 	}
 
 	var total int64
@@ -123,4 +128,13 @@ func GetProduct(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, product)
+}
+
+func containsChinese(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
 }

@@ -294,3 +294,45 @@ func appendStateLog(tx *gorm.DB, orderID string, fromStatus, toStatus int, opera
 		Remark:       remark,
 	}).Error
 }
+
+func (s Service) ShipOrder(orderID, trackingNo, carrier string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", orderID).Error; err != nil {
+			return err
+		}
+		if order.Status != models.OrderStatusPaid {
+			return fmt.Errorf("当前订单状态不支持发货")
+		}
+		fromStatus := order.Status
+		order.Status = models.OrderStatusShipped
+		order.TrackingNo = trackingNo
+		order.Carrier = carrier
+		now := time.Now()
+		order.ShippedAt = &now
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		return appendStateLog(tx, order.ID, fromStatus, models.OrderStatusShipped, 0, "ORDER_SHIPPED", "订单发货")
+	})
+}
+
+func (s Service) ConfirmReceive(orderID string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", orderID).Error; err != nil {
+			return err
+		}
+		if order.Status != models.OrderStatusShipped {
+			return fmt.Errorf("当前订单状态不支持确认收货")
+		}
+		fromStatus := order.Status
+		order.Status = models.OrderStatusCompleted
+		now := time.Now()
+		order.CompletedAt = &now
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		return appendStateLog(tx, order.ID, fromStatus, models.OrderStatusCompleted, order.UserID, "ORDER_COMPLETED", "确认收货")
+	})
+}

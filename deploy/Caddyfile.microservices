@@ -11,7 +11,7 @@
         respond "ok" 200
     }
 
-    @user path /api/auth/* /api/addresses /api/addresses/*
+    @user path /api/auth/* /api/addresses /api/addresses/* /api/user/profile
     handle @user {
         reverse_proxy 127.0.0.1:8101 {
             health_uri /health
@@ -20,7 +20,7 @@
         }
     }
 
-    @product path /api/categories /api/products /api/products/*
+    @product path /api/categories /api/products /api/products/* /api/admin/products /api/admin/products/* /api/admin/skus/*
     handle @product {
         reverse_proxy 127.0.0.1:8102 {
             health_uri /health
@@ -56,7 +56,7 @@
         }
     }
 
-    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics
+    @order path /api/checkout/* /api/orders /api/orders/* /api/metrics /api/admin/orders /api/admin/orders/*
     handle @order {
         reverse_proxy 127.0.0.1:8105 {
             health_uri /health

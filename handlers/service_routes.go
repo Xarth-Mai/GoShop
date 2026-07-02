@@ -22,6 +22,8 @@ func RegisterUserServiceRoutes(r *gin.Engine) {
 	auth.POST("/refresh", Refresh)
 
 	protected := protectedAPI(r)
+	protected.GET("/user/profile", GetProfile)
+	protected.PUT("/user/profile", UpdateProfile)
 	protected.GET("/addresses", GetAddresses)
 	protected.POST("/addresses", SaveAddress)
 	protected.DELETE("/addresses/:id", DeleteAddress)
@@ -35,6 +37,16 @@ func RegisterProductServiceRoutes(r *gin.Engine) {
 	api.GET("/categories", GetCategories)
 	api.GET("/products", GetProducts)
 	api.GET("/products/:id", GetProduct)
+
+	protected := protectedAPI(r)
+	admin := protected.Group("/admin")
+	admin.Use(core.AdminRequiredMiddleware())
+	admin.GET("/products", AdminGetProducts)
+	admin.POST("/products", AdminCreateProduct)
+	admin.PUT("/products/:id", AdminUpdateProduct)
+	admin.PUT("/products/:id/status", AdminToggleProductStatus)
+	admin.POST("/products/:id/skus", AdminAddSku)
+	admin.PUT("/skus/:id", AdminUpdateSku)
 
 	RegisterInternalRoutes(r)
 }
@@ -67,6 +79,13 @@ func RegisterOrderServiceRoutes(r *gin.Engine) {
 	protected.GET("/orders", GetOrders)
 	protected.GET("/orders/:id", GetOrderDetail)
 	protected.POST("/seckill", Seckill)
+	protected.POST("/orders/:id/confirm-receive", ConfirmReceive)
+
+	admin := protected.Group("/admin")
+	admin.Use(core.AdminRequiredMiddleware())
+	admin.POST("/orders/:id/ship", ShipOrder)
+	admin.GET("/orders", AdminGetOrders)
+	admin.GET("/orders/:id", AdminGetOrderDetail)
 
 	r.GET("/api/metrics", GetMetrics)
 

@@ -37,6 +37,10 @@ func RegisterRoutes(r *gin.Engine) {
 		protected := api.Group("")
 		protected.Use(core.AuthMiddleware(), core.RateLimitMiddleware(), core.SignAuthMiddleware())
 		{
+			// 个人信息管理
+			protected.GET("/user/profile", GetProfile)
+			protected.PUT("/user/profile", UpdateProfile)
+
 			// 收货地址管理
 			protected.GET("/addresses", GetAddresses)
 			protected.POST("/addresses", SaveAddress)
@@ -59,6 +63,7 @@ func RegisterRoutes(r *gin.Engine) {
 			protected.GET("/orders", GetOrders)
 			protected.GET("/orders/:id", GetOrderDetail)
 			protected.POST("/orders/:id/refund", ApplyRefund)
+			protected.POST("/orders/:id/confirm-receive", ConfirmReceive)
 
 			// 高并发秒杀及支付确认
 			protected.POST("/seckill", Seckill)
@@ -71,6 +76,19 @@ func RegisterRoutes(r *gin.Engine) {
 			admin.Use(core.AdminRequiredMiddleware())
 			{
 				admin.POST("/orders/:id/refund/audit", AuditRefund)
+				admin.POST("/orders/:id/ship", ShipOrder)
+
+				// 商品管理
+				admin.GET("/products", AdminGetProducts)
+				admin.POST("/products", AdminCreateProduct)
+				admin.PUT("/products/:id", AdminUpdateProduct)
+				admin.PUT("/products/:id/status", AdminToggleProductStatus)
+				admin.POST("/products/:id/skus", AdminAddSku)
+				admin.PUT("/skus/:id", AdminUpdateSku)
+
+				// 订单管理
+				admin.GET("/orders", AdminGetOrders)
+				admin.GET("/orders/:id", AdminGetOrderDetail)
 			}
 		}
 	}

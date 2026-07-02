@@ -7,6 +7,8 @@ import (
 const (
 	OrderStatusPendingPayment = 10
 	OrderStatusPaid           = 20
+	OrderStatusShipped        = 30
+	OrderStatusCompleted      = 50
 	OrderStatusCanceled       = 60
 	OrderStatusRefundApplying = 110
 	OrderStatusRefunded       = 120
@@ -60,6 +62,10 @@ type Order struct {
 	ReceiverName           string     `gorm:"column:receiver_name;type:varchar(256)" json:"receiverName"`   // 收货人姓名快照
 	ReceiverPhone          string     `gorm:"column:receiver_phone;type:varchar(256)" json:"receiverPhone"` // 收货人手机快照
 	ReceiverAddr           string     `gorm:"column:receiver_addr;type:varchar(512)" json:"receiverAddr"`   // 收货地址快照
+	TrackingNo             string     `gorm:"column:tracking_no;type:varchar(128)" json:"trackingNo"`
+	Carrier                string     `gorm:"column:carrier;type:varchar(64)" json:"carrier"`
+	ShippedAt              *time.Time `gorm:"column:shipped_at" json:"shippedAt,omitempty"`
+	CompletedAt            *time.Time `gorm:"column:completed_at" json:"completedAt,omitempty"`
 	PayExpireAt            *time.Time `gorm:"column:pay_expire_at" json:"payExpireAt,omitempty"`
 	CreatedAt              time.Time  `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 	UpdatedAt              time.Time  `gorm:"column:updated_at;default:CURRENT_TIMESTAMP" json:"updatedAt"`

@@ -6,6 +6,13 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(64) UNIQUE NOT NULL,
     password_hash VARCHAR(256) NOT NULL,
     email VARCHAR(128),
+    role VARCHAR(32) NOT NULL DEFAULT 'user',
+    phone VARCHAR(32),
+    nickname VARCHAR(64),
+    avatar VARCHAR(512),
+    gender INTEGER NOT NULL DEFAULT 0,
+    birthday TIMESTAMP WITH TIME ZONE,
+    status INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -29,9 +36,11 @@ CREATE TABLE IF NOT EXISTS spus (
     images JSONB,
     detail_html TEXT,
     status INTEGER NOT NULL DEFAULT 1,
+    search_vector tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(name,'') || ' ' || coalesce(subtitle,''))) STORED,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS idx_spus_search ON spus USING GIN(search_vector);
 
 CREATE TABLE IF NOT EXISTS skus (
     id SERIAL PRIMARY KEY,
@@ -51,6 +60,9 @@ CREATE TABLE IF NOT EXISTS coupons (
     type INTEGER NOT NULL,
     value INTEGER NOT NULL,
     min_amount INTEGER NOT NULL DEFAULT 0,
+    total_stock INTEGER NOT NULL DEFAULT 0,
+    remain_stock INTEGER NOT NULL DEFAULT 0,
+    per_user_limit INTEGER NOT NULL DEFAULT 1,
     start_time TIMESTAMP WITH TIME ZONE,
     end_time TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -63,6 +75,8 @@ CREATE TABLE IF NOT EXISTS user_coupons (
     coupon_id INTEGER NOT NULL REFERENCES coupons(id),
     status INTEGER NOT NULL DEFAULT 0,
     used_at TIMESTAMP WITH TIME ZONE,
+    locked_order_id VARCHAR(64),
+    locked_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -114,6 +128,10 @@ CREATE TABLE IF NOT EXISTS orders (
     receiver_name VARCHAR(256),
     receiver_phone VARCHAR(256),
     receiver_addr VARCHAR(512),
+    tracking_no VARCHAR(128),
+    carrier VARCHAR(64),
+    shipped_at TIMESTAMP WITH TIME ZONE,
+    completed_at TIMESTAMP WITH TIME ZONE,
     pay_expire_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -304,6 +322,40 @@ CREATE TABLE IF NOT EXISTS dead_letter_orders (
     reason TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS shipping_templates (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(64) NOT NULL,
+    free_threshold INTEGER NOT NULL DEFAULT 0,
+    base_weight_g INTEGER NOT NULL DEFAULT 1000,
+    base_price INTEGER NOT NULL DEFAULT 0,
+    extra_weight_g INTEGER NOT NULL DEFAULT 1000,
+    extra_price INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS shipping_template_regions (
+    id SERIAL PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES shipping_templates(id) ON DELETE CASCADE,
+    province VARCHAR(64) NOT NULL,
+    extra_fee INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_shipping_template_regions_template_id ON shipping_template_regions(template_id);
+
+INSERT INTO shipping_templates (id, name, free_threshold, base_weight_g, base_price, extra_weight_g, extra_price) VALUES
+(1, '全国统一运费', 9900, 1000, 1000, 1000, 500)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO shipping_template_regions (id, template_id, province, extra_fee) VALUES
+(1, 1, '新疆维吾尔自治区', 1500),
+(2, 1, '西藏自治区', 1500),
+(3, 1, '海南省', 500)
+ON CONFLICT (id) DO NOTHING;
+
 
 INSERT INTO users (username, password_hash, email) VALUES
 ('test_user', '$2a$10$tZ276V04s1J3/gO.wIu88.K7e/701h6.6Xj/N3tB5d0QZ3r5lM5Hq', 'test@example.com')

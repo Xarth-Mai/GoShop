@@ -32,12 +32,16 @@ interface OrderInfo {
   receiverName?: string
   receiverPhone?: string
   receiverAddr?: string
+  trackingNo?: string
+  carrier?: string
   items?: OrderItem[]
 }
 
 const ORDER_STATUS = {
   PENDING_PAYMENT: 10,
   PAID: 20,
+  SHIPPED: 30,
+  COMPLETED: 50,
   CANCELED: 60,
   REFUND_APPLYING: 110,
   REFUNDED: 120,
@@ -139,6 +143,26 @@ const openRefund = (orderId: string) => {
   refundOrderId.value = orderId
   refundReason.value = '商品不想要了/买错了'
   showRefundDialog.value = true
+}
+
+const handleConfirmReceive = async (orderId: string) => {
+  if (!confirm('您确定已收到商品并确认收货吗？')) return
+  try {
+    const res = await signedFetch(`/api/orders/${orderId}/confirm-receive`, {
+      method: 'POST'
+    })
+    if (res.ok) {
+      alert('确认收货成功')
+      await fetchAllOrders()
+      await fetchMetrics()
+    } else {
+      const data = await res.json()
+      alert(data.message || '确认收货失败')
+    }
+  } catch (err) {
+    console.error('确认收货错误:', err)
+    alert('请求错误')
+  }
 }
 
 // Submit refund request
@@ -280,6 +304,14 @@ onUnmounted(() => {
               </span>
             </div>
 
+            <!-- Logistics tracking no -->
+            <div class="address-snapshot-box" v-if="order.trackingNo" style="margin-top: 4px;">
+              <span class="snapshot-label">物流：</span>
+              <span class="snapshot-text">
+                {{ order.carrier }} (单号: {{ order.trackingNo }})
+              </span>
+            </div>
+
             <div class="order-footer">
               <div class="order-status-group">
                 <template v-if="order.status === ORDER_STATUS.PENDING_PAYMENT">
@@ -290,6 +322,12 @@ onUnmounted(() => {
                 </template>
                 <template v-else-if="order.status === ORDER_STATUS.PAID">
                   <Badge variant="pill" class="status-paid">已支付</Badge>
+                </template>
+                <template v-else-if="order.status === ORDER_STATUS.SHIPPED">
+                  <Badge variant="pill" style="background-color: #3b82f6; color: white;">已发货</Badge>
+                </template>
+                <template v-else-if="order.status === ORDER_STATUS.COMPLETED">
+                  <Badge variant="pill" style="background-color: #10b981; color: white;">已完成</Badge>
                 </template>
                 <template v-else-if="order.status === ORDER_STATUS.CANCELED">
                   <Badge variant="pill" class="status-cancelled">已取消 (超时自动释放)</Badge>
@@ -323,6 +361,16 @@ onUnmounted(() => {
                   :disabled="getRemainingSeconds(order) <= 0"
                 >
                   去支付
+                </Button>
+
+                <!-- Confirm Receive button -->
+                <Button
+                  @click="handleConfirmReceive(order.id)"
+                  variant="primary"
+                  class="pay-btn"
+                  v-if="order.status === ORDER_STATUS.SHIPPED"
+                >
+                  确认收货
                 </Button>
 
                 <!-- Refund Button -->

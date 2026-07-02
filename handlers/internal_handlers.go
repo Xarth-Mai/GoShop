@@ -35,6 +35,7 @@ func RegisterInternalRoutes(r *gin.Engine) {
 		internal.POST("/orders/:id/refund-apply", internalApplyOrderRefund)
 		internal.POST("/orders/:id/refund-complete", internalCompleteOrderRefund)
 		internal.POST("/orders/:id/refund-reject", internalRejectOrderRefund)
+		internal.POST("/orders/:id/ship", internalShipOrder)
 
 		// 1.6 用户与购物车服务接口
 		internal.GET("/addresses/:id/snapshot", internalGetAddressSnapshot)
@@ -451,7 +452,13 @@ func internalCompleteOrderRefund(c *gin.Context) {
 			order.Status = models.OrderStatusRefunded
 			order.PayStatus = models.PayStatusRefunded
 		} else {
-			order.Status = models.OrderStatusPaid
+			if order.CompletedAt != nil {
+				order.Status = models.OrderStatusCompleted
+			} else if order.ShippedAt != nil {
+				order.Status = models.OrderStatusShipped
+			} else {
+				order.Status = models.OrderStatusPaid
+			}
 			order.PayStatus = models.PayStatusPartialRefunded
 		}
 		order.AfterSaleStatus = models.AfterSaleStatusRefunded
@@ -503,6 +510,26 @@ func internalRejectOrderRefund(c *gin.Context) {
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "success"})
+}
+
+type InternalShipOrderReq struct {
+	TrackingNo string `json:"trackingNo" binding:"required"`
+	Carrier    string `json:"carrier" binding:"required"`
+}
+
+func internalShipOrder(c *gin.Context) {
+	orderID := c.Param("id")
+	var req InternalShipOrderReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	orderService := ordersvc.NewService(core.DB)
+	if err := orderService.ShipOrder(orderID, req.TrackingNo, req.Carrier); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "success"})

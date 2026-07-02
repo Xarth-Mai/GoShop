@@ -19,8 +19,8 @@ func main() {
 	})
 }
 
-func startBackgroundWorkers() {
-	go outbox.NewPublisher(core.DB, core.Logger).Start(context.Background())
+func startBackgroundWorkers(ctx context.Context) {
+	go outbox.NewPublisher(core.DB, core.Logger).Start(ctx)
 	time.Sleep(100 * time.Millisecond)
-	handlers.StartReliableDelayQueueWorker()
+	handlers.StartReliableDelayQueueWorker(ctx)
 }

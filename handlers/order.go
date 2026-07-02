@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -574,21 +575,27 @@ func AuditRefund(c *gin.Context) {
 // 6. Reliable Delay Queue Worker with ACK & DLQ
 // ==========================================
 
-func StartReliableDelayQueueWorker() {
+func StartReliableDelayQueueWorker(ctx context.Context) {
 	ticker := time.NewTicker(1 * time.Second)
-	ctx := context.Background()
+	defer ticker.Stop()
 	log.Println("[INFO] 高可用延迟队列 Worker 已启动...")
 	lastSweep := time.Now()
 
-	for range ticker.C {
-		if core.RedisClient == nil || core.DB == nil {
-			continue
-		}
+	for {
+		select {
+		case <-ctx.Done():
+			log.Println("[INFO] 延迟队列 Worker 已收到停止信号，安全退出")
+			return
+		case <-ticker.C:
+			if core.RedisClient == nil || core.DB == nil {
+				continue
+			}
 
-		processDelayQueue(ctx, orderDelayQueueKey, orderDelayProcessingKey)
-		if time.Since(lastSweep) >= time.Minute {
-			sweepExpiredPendingOrders(ctx)
-			lastSweep = time.Now()
+			processDelayQueue(ctx, orderDelayQueueKey, orderDelayProcessingKey)
+			if time.Since(lastSweep) >= time.Minute {
+				sweepExpiredPendingOrders(ctx)
+				lastSweep = time.Now()
+			}
 		}
 	}
 }
@@ -862,4 +869,97 @@ func formatCurrency(val float64) string {
 		result = append(result, string(c))
 	}
 	return strings.Join(result, "") + "." + fraction
+}
+
+type ShipOrderReq struct {
+	TrackingNo string `json:"trackingNo" binding:"required"`
+	Carrier    string `json:"carrier" binding:"required"`
+}
+
+// ShipOrder 商家发货
+func ShipOrder(c *gin.Context) {
+	orderID := c.Param("id")
+	var req ShipOrderReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "参数错误: " + err.Error()})
+		return
+	}
+
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	orderService := ordersvc.NewService(core.DB)
+	if err := orderService.ShipOrder(orderID, req.TrackingNo, req.Carrier); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "发货成功"})
+}
+
+// ConfirmReceive 用户确认收货
+func ConfirmReceive(c *gin.Context) {
+	orderID := c.Param("id")
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	userIDVal, exists := c.Get("userId")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "未登录"})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	var ord models.Order
+	if err := core.DB.First(&ord, "id = ?", orderID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
+		return
+	}
+	if ord.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"message": "无权操作该订单"})
+		return
+	}
+
+	orderService := ordersvc.NewService(core.DB)
+	if err := orderService.ConfirmReceive(orderID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "确认收货成功"})
+}
+
+// SweepAutoConfirmReceive 扫描已发货订单，超7天自动确认收货
+func SweepAutoConfirmReceive(ctx context.Context) {
+	if core.DB == nil {
+		return
+	}
+	ticker := time.NewTicker(1 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			var orders []models.Order
+			sevenDaysAgo := time.Now().AddDate(0, 0, -7)
+			err := core.DB.Where("status = ? AND shipped_at < ?", models.OrderStatusShipped, sevenDaysAgo).Find(&orders).Error
+			if err != nil {
+				core.Logger.Error("Sweep auto confirm receive failed to load orders", zap.Error(err))
+				continue
+			}
+			orderService := ordersvc.NewService(core.DB)
+			for _, ord := range orders {
+				if err := orderService.ConfirmReceive(ord.ID); err != nil {
+					core.Logger.Error("Auto confirm receive failed", zap.String("orderId", ord.ID), zap.Error(err))
+				} else {
+					core.Logger.Info("Auto confirmed order receipt", zap.String("orderId", ord.ID))
+				}
+			}
+		}
+	}
 }

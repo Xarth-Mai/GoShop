@@ -23,6 +23,8 @@ func SeedServiceData(db *gorm.DB, serviceName string) error {
 		return SeedInventoryData(db)
 	case "goshop-promotion-service":
 		return SeedPromotionData(db, 1)
+	case "goshop-order-service":
+		return SeedShippingData(db)
 	case "":
 		userID, err := SeedUserData(db)
 		if err != nil {
@@ -37,10 +39,39 @@ func SeedServiceData(db *gorm.DB, serviceName string) error {
 		if err := SeedAddressData(db, userID); err != nil {
 			return err
 		}
+		if err := SeedShippingData(db); err != nil {
+			return err
+		}
 		return SeedInventoryData(db)
 	default:
 		return nil
 	}
+}
+
+func SeedShippingData(db *gorm.DB) error {
+	template := ShippingTemplate{
+		ID:            1,
+		Name:          "默认运费模板",
+		FreeThreshold: 9900,
+		BaseWeightG:   1000,
+		BasePrice:     1000,
+		ExtraWeightG:  1000,
+		ExtraPrice:    500,
+	}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&template).Error; err != nil {
+		return err
+	}
+
+	regions := []ShippingTemplateRegion{
+		{ID: 1, TemplateID: 1, Province: "新疆", ExtraFee: 1500},
+		{ID: 2, TemplateID: 1, Province: "西藏", ExtraFee: 1500},
+	}
+	for _, region := range regions {
+		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&region).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func SeedUserData(db *gorm.DB) (uint, error) {
@@ -161,10 +192,10 @@ func SeedPromotionData(db *gorm.DB, userID uint) error {
 
 	now := time.Now()
 	coupons := []Coupon{
-		{ID: 1, Name: "10元无门槛券", Type: 3, Value: 1000, MinAmount: 0, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-		{ID: 2, Name: "满500减50优惠券", Type: 1, Value: 5000, MinAmount: 50000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-		{ID: 3, Name: "满1000打9折优惠券", Type: 2, Value: 90, MinAmount: 100000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
-		{ID: 4, Name: "满150减15券", Type: 1, Value: 1500, MinAmount: 15000, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+		{ID: 1, Name: "10元无门槛券", Type: 3, Value: 1000, MinAmount: 0, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+		{ID: 2, Name: "满500减50优惠券", Type: 1, Value: 5000, MinAmount: 50000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+		{ID: 3, Name: "满1000打9折优惠券", Type: 2, Value: 90, MinAmount: 100000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
+		{ID: 4, Name: "满150减15券", Type: 1, Value: 1500, MinAmount: 15000, TotalStock: 100, RemainStock: 100, PerUserLimit: 1, StartTime: now, EndTime: now.AddDate(0, 1, 0)},
 	}
 	for _, coupon := range coupons {
 		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&coupon).Error; err != nil {

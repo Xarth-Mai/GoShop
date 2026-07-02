@@ -2,6 +2,7 @@ package checkout
 
 import (
 	"fmt"
+	"strings"
 
 	"GoShop/core"
 	"GoShop/internal/promotion"
@@ -72,8 +73,11 @@ func (s Service) Calculate(userID uint, req PreviewRequest) (Preview, error) {
 	if len(req.Items) == 0 {
 		return Preview{}, fmt.Errorf("下单商品清单不能为空")
 	}
+	var address AddressSnapshot
 	if req.AddressID > 0 {
-		if _, err := LoadAddressSnapshot(s.DB, userID, req.AddressID); err != nil {
+		var err error
+		address, err = LoadAddressSnapshot(s.DB, userID, req.AddressID)
+		if err != nil {
 			return Preview{}, fmt.Errorf("收货地址不存在")
 		}
 	}
@@ -100,8 +104,35 @@ func (s Service) Calculate(userID uint, req PreviewRequest) (Preview, error) {
 	}
 
 	preview.ShippingFee = 1000
-	if preview.GoodsOriginAmount >= 9900 {
-		preview.ShippingFee = 0
+	var template models.ShippingTemplate
+	if err := s.DB.Preload("Regions").First(&template).Error; err == nil {
+		if template.FreeThreshold > 0 && preview.GoodsOriginAmount >= template.FreeThreshold {
+			preview.ShippingFee = 0
+		} else {
+			totalWeight := 0
+			for _, item := range preview.Items {
+				totalWeight += 500 * item.Quantity
+			}
+			fee := template.BasePrice
+			if totalWeight > template.BaseWeightG {
+				extraWeight := totalWeight - template.BaseWeightG
+				extraUnits := (extraWeight + template.ExtraWeightG - 1) / template.ExtraWeightG
+				fee += extraUnits * template.ExtraPrice
+			}
+			if req.AddressID > 0 && address.Province != "" {
+				for _, r := range template.Regions {
+					if strings.Contains(address.Province, r.Province) || strings.Contains(r.Province, address.Province) {
+						fee += r.ExtraFee
+						break
+					}
+				}
+			}
+			preview.ShippingFee = fee
+		}
+	} else {
+		if preview.GoodsOriginAmount >= 9900 {
+			preview.ShippingFee = 0
+		}
 	}
 	preview.TaxFee = preview.GoodsOriginAmount * 5 / 100
 

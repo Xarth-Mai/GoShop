@@ -8,6 +8,7 @@ import (
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type ReceiveCouponReq struct {
@@ -98,30 +99,65 @@ func ReceiveCoupon(c *gin.Context) {
 		return
 	}
 
-	// 1. 确认卡券在有效期内
+	tx := core.DB.Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "领取卡券发生异常"})
+		}
+	}()
+
 	var coupon models.Coupon
 	now := time.Now()
-	if err := core.ReplicaDB.Where("id = ? AND start_time <= ? AND end_time >= ?", req.CouponID, now, now).First(&coupon).Error; err != nil {
+	if err := tx.Set("gorm:query_option", "FOR UPDATE").Where("id = ? AND start_time <= ? AND end_time >= ?", req.CouponID, now, now).First(&coupon).Error; err != nil {
+		tx.Rollback()
 		c.JSON(http.StatusBadRequest, gin.H{"message": "优惠券不存在或已过期，无法领取"})
 		return
 	}
 
-	// 2. 检查用户是否已经领过
-	var count int64
-	core.DB.Model(&models.UserCoupon{}).Where("user_id = ? AND coupon_id = ?", userID, req.CouponID).Count(&count)
-	if count > 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "您已经领过此优惠券了"})
+	if coupon.RemainStock <= 0 {
+		tx.Rollback()
+		c.JSON(http.StatusBadRequest, gin.H{"message": "该优惠券已被领完"})
 		return
 	}
 
-	// 3. 写入领取记录
+	var count int64
+	if err := tx.Model(&models.UserCoupon{}).Where("user_id = ? AND coupon_id = ?", userID, req.CouponID).Count(&count).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "校验领券记录失败"})
+		return
+	}
+	if count >= int64(coupon.PerUserLimit) {
+		tx.Rollback()
+		c.JSON(http.StatusBadRequest, gin.H{"message": "您已达到该卡券的领取限额"})
+		return
+	}
+
+	res := tx.Model(&models.Coupon{}).Where("id = ? AND remain_stock > 0", req.CouponID).Update("remain_stock", gorm.Expr("remain_stock - 1"))
+	if res.Error != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "扣减卡券库存失败"})
+		return
+	}
+	if res.RowsAffected != 1 {
+		tx.Rollback()
+		c.JSON(http.StatusBadRequest, gin.H{"message": "该优惠券已被领完"})
+		return
+	}
+
 	userCoupon := models.UserCoupon{
 		UserID:   userID,
 		CouponID: req.CouponID,
 		Status:   models.UserCouponStatusAvailable,
 	}
-	if err := core.DB.Create(&userCoupon).Error; err != nil {
+	if err := tx.Create(&userCoupon).Error; err != nil {
+		tx.Rollback()
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "领取卡券失败: " + err.Error()})
+		return
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "提交事务失败"})
 		return
 	}
 

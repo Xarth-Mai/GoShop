@@ -41,6 +41,8 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&models.AfterSaleOrder{},
 		&models.AfterSaleItem{},
 		&models.DeadLetterOrder{},
+		&models.ShippingTemplate{},
+		&models.ShippingTemplateRegion{},
 	)
 	if err != nil {
 		t.Fatalf("Failed to auto migrate: %v", err)

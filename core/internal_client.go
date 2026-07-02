@@ -362,7 +362,7 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 			if err := tx.First(&order, "id = ? AND user_id = ?", orderID, userID).Error; err != nil {
 				return err
 			}
-			if order.Status != models.OrderStatusPaid || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
+			if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 				return fmt.Errorf("该订单当前状态不支持申请退款")
 			}
 			fromStatus := order.Status
@@ -568,7 +568,13 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 				order.Status = models.OrderStatusRefunded
 				order.PayStatus = models.PayStatusRefunded
 			} else {
-				order.Status = models.OrderStatusPaid
+				if order.CompletedAt != nil {
+					order.Status = models.OrderStatusCompleted
+				} else if order.ShippedAt != nil {
+					order.Status = models.OrderStatusShipped
+				} else {
+					order.Status = models.OrderStatusPaid
+				}
 				order.PayStatus = models.PayStatusPartialRefunded
 			}
 			order.AfterSaleStatus = models.AfterSaleStatusRefunded

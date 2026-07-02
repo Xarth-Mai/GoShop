@@ -30,6 +30,8 @@ const statusText = computed(() => {
   switch (order.value?.status) {
     case 10: return '待支付'
     case 20: return '已支付'
+    case 30: return '已发货'
+    case 50: return '已完成'
     case 60: return '已取消'
     case 110: return '退款申请中'
     case 120: return '已退款'
@@ -106,6 +108,25 @@ const handlePay = async () => {
   }
 }
 
+const handleConfirmReceive = async () => {
+	if (!confirm('您确定已收到商品并确认收货吗？')) return
+	try {
+		const res = await signedFetch(`/api/orders/${orderId.value}/confirm-receive`, {
+			method: 'POST'
+		})
+		if (res.ok) {
+			alert('确认收货成功')
+			await fetchDetail()
+		} else {
+			const data = await res.json()
+			alert(data.message || '确认收货失败')
+		}
+	} catch (err) {
+		console.error('确认收货错误:', err)
+		alert('请求错误')
+	}
+}
+
 onMounted(() => {
   fetchDetail()
   clockTimer = setInterval(() => {
@@ -144,6 +165,12 @@ onUnmounted(() => {
           <div class="address-box" v-if="order.receiverName">
             <span>{{ order.receiverName }} {{ order.receiverPhone }}</span>
             <span>{{ order.receiverAddr }}</span>
+          </div>
+
+          <div class="address-box" v-if="order.trackingNo" style="margin-top: 8px;">
+            <span><strong>物流信息</strong></span>
+            <span>快递公司：{{ order.carrier }}</span>
+            <span>快递单号：{{ order.trackingNo }}</span>
           </div>
 
           <div class="items-list">
@@ -188,6 +215,9 @@ onUnmounted(() => {
           <div v-if="order.status === 10" class="pay-box">
             <span>剩余 {{ remainingSeconds }} 秒</span>
             <Button :loading="isPaying" :disabled="remainingSeconds <= 0 || paymentConfirming" @click="handlePay" variant="primary">模拟支付</Button>
+          </div>
+          <div v-if="order.status === 30" class="pay-box" style="margin-top: 10px; display: flex; justify-content: flex-end;">
+            <Button @click="handleConfirmReceive" variant="primary">确认收货</Button>
           </div>
           <div v-if="payHint" class="pay-hint">{{ payHint }}</div>
         </Card>

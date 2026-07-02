@@ -183,3 +183,74 @@ func Refresh(c *gin.Context) {
 		"accessToken": newAccessToken,
 	})
 }
+
+type UpdateProfileReq struct {
+	Nickname string     `json:"nickname"`
+	Avatar   string     `json:"avatar"`
+	Gender   int        `json:"gender"`
+	Birthday *time.Time `json:"birthday"`
+}
+
+// GetProfile 获取当前登录用户信息
+func GetProfile(c *gin.Context) {
+	userIDVal, exists := c.Get("userId")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "未登录"})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	var user models.User
+	if err := core.ReplicaDB.First(&user, "id = ?", userID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "用户不存在"})
+		return
+	}
+
+	c.JSON(http.StatusOK, user)
+}
+
+// UpdateProfile 更新当前登录用户信息
+func UpdateProfile(c *gin.Context) {
+	userIDVal, exists := c.Get("userId")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "未登录"})
+		return
+	}
+	userID := userIDVal.(uint)
+
+	var req UpdateProfileReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		return
+	}
+
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	var user models.User
+	if err := core.DB.First(&user, "id = ?", userID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "用户不存在"})
+		return
+	}
+
+	updates := map[string]interface{}{
+		"nickname": req.Nickname,
+		"avatar":   req.Avatar,
+		"gender":   req.Gender,
+		"birthday": req.Birthday,
+	}
+
+	if err := core.DB.Model(&user).Updates(updates).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新个人信息失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "个人信息更新成功"})
+}
