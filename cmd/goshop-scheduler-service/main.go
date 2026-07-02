@@ -19,5 +19,6 @@ func main() {
 
 func startBackgroundWorkers(ctx context.Context) {
 	time.Sleep(100 * time.Millisecond)
-	handlers.StartReliableDelayQueueWorker(ctx)
+	go handlers.StartReliableDelayQueueWorker(ctx)
+	go handlers.SweepAutoConfirmReceive(ctx)
 }

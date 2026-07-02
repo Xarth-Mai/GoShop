@@ -20,28 +20,8 @@ func assertRouteRegistered(t *testing.T, routes gin.RoutesInfo, method, path str
 	}
 }
 
-func TestRegisterRoutes(t *testing.T) {
+func TestServiceRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-
-	t.Run("RegisterRoutes", func(t *testing.T) {
-		r := gin.New()
-		RegisterRoutes(r)
-		routes := r.Routes()
-
-		// 检查部分核心路由是否注册成功
-		assertRouteRegistered(t, routes, "GET", "/metrics")
-		assertRouteRegistered(t, routes, "POST", "/api/auth/login")
-		assertRouteRegistered(t, routes, "GET", "/api/addresses")
-		assertRouteRegistered(t, routes, "POST", "/api/orders")
-		assertRouteRegistered(t, routes, "POST", "/api/admin/orders/:id/refund/audit")
-		assertRouteRegistered(t, routes, "GET", "/api/categories/tree")
-		assertRouteRegistered(t, routes, "GET", "/api/products/:id/reviews")
-		assertRouteRegistered(t, routes, "POST", "/api/reviews")
-		assertRouteRegistered(t, routes, "GET", "/api/admin/reviews")
-		assertRouteRegistered(t, routes, "DELETE", "/api/admin/reviews/:id")
-		assertRouteRegistered(t, routes, "GET", "/api/admin/dashboard/stats")
-		assertRouteRegistered(t, routes, "GET", "/api/admin/finance/reconciliation")
-	})
 
 	t.Run("RegisterUserServiceRoutes", func(t *testing.T) {
 		r := gin.New()

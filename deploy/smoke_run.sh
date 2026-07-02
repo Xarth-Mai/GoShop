@@ -82,6 +82,28 @@ start_services() {
         echo "⚠️ 未找到 nats-server 二进制文件，跳过启动 NATS JetStream。"
     fi
 
+    # 启动 Caddy 网关
+    CADDY_BIN=""
+    if [ -f "${PROJECT_ROOT}/bin/caddy" ]; then
+        CADDY_BIN="${PROJECT_ROOT}/bin/caddy"
+    elif command -v caddy &> /dev/null; then
+        CADDY_BIN="caddy"
+    fi
+
+    if [ -n "${CADDY_BIN}" ]; then
+        echo "🚀 启动 Caddy 网关 (端口: 8080) -> 日志: logs/caddy.log"
+        if command -v setsid >/dev/null 2>&1; then
+            setsid "${CADDY_BIN}" run --config "${PROJECT_ROOT}/Caddyfile" > "${LOG_DIR}/caddy.log" 2>&1 &
+        else
+            nohup "${CADDY_BIN}" run --config "${PROJECT_ROOT}/Caddyfile" > "${LOG_DIR}/caddy.log" 2>&1 &
+        fi
+        PID=$!
+        echo "caddy:${PID}" >> "${PID_FILE}"
+        sleep 0.5
+    else
+        echo "⚠️ 未找到 caddy 二进制/命令，跳过网关启动。您可以使用系统包管理器安装 caddy 以启动网关服务。"
+    fi
+
     for SERVICE in "${SERVICES[@]}"; do
         PORT=$(get_port "$SERVICE")
         LOG_FILE="${LOG_DIR}/${SERVICE}.log"
