@@ -255,7 +255,7 @@ func (s Service) GetOrderDetail(userID uint, orderID string) (Detail, error) {
 	}
 
 	var reviews []models.ProductReview
-	if err := s.DB.Where("user_id = ? AND order_id = ?", userID, orderID).Find(&reviews).Error; err == nil {
+	if err := core.CallInternalService(s.DB, 8102, "GET", fmt.Sprintf("/api/internal/reviews/by-order/%s?userId=%d", orderID, userID), nil, &reviews); err == nil {
 		detail.Reviews = reviews
 	}
 

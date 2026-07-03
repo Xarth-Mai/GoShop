@@ -25,6 +25,7 @@ func RegisterInternalRoutes(r *gin.Engine) {
 		// 1. 商品服务接口
 		internal.GET("/products/:id", internalGetProductSku)
 		internal.GET("/products/:id/cart-summary", internalGetProductCartSummary)
+		internal.GET("/reviews/by-order/:orderId", internalGetReviewsByOrder)
 
 		// 1.5 订单服务接口
 		internal.GET("/orders/expired-pending", internalGetExpiredPendingOrders)
@@ -667,6 +668,24 @@ func internalGetProductCartSummary(c *gin.Context) {
 		Price:        sku.Price,
 		Image:        spu.MainImage,
 	})
+}
+
+func internalGetReviewsByOrder(c *gin.Context) {
+	orderID := c.Param("orderId")
+	userIDStr := c.Query("userId")
+	userID, _ := strconv.Atoi(userIDStr)
+
+	var reviews []models.ProductReview
+	query := core.ReplicaDB.Where("order_id = ?", orderID)
+	if userID > 0 {
+		query = query.Where("user_id = ?", userID)
+	}
+	if err := query.Find(&reviews).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, reviews)
 }
 
 // ----------------------------------------------------

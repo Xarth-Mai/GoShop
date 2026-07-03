@@ -517,7 +517,7 @@ onUnmounted(() => {
 
           <div class="form-input-unit full-width">
             <label>上传退款凭证 (静态演示图链接)</label>
-            <Input v-model="refundProof" placeholder="凭证图片地址" />
+            <input v-model="refundProof" class="refund-input-control" placeholder="凭证图片地址" />
           </div>
 
           <div class="form-actions-row">
@@ -1095,6 +1095,17 @@ onUnmounted(() => {
   font-size: 13px;
   color: var(--colors-ink);
   width: 100%;
+}
+
+.refund-input-control {
+  padding: 8px 12px;
+  border-radius: var(--rounded-md);
+  border: 1px solid var(--colors-hairline);
+  background-color: var(--colors-surface-soft);
+  font-size: 13px;
+  color: var(--colors-ink);
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .form-actions-row {

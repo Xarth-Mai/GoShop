@@ -460,7 +460,7 @@ onUnmounted(() => {
     <!-- 退款申请弹窗 -->
     <div v-if="showRefundDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
       <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
-        <h3 style="margin-bottom: 15px; font-size: 18px;">申请退款售后</h3>
+        <h3 style="margin-bottom: 15px; font-size: 18px; color: #fff;">申请退款售后</h3>
         <div style="margin-bottom: 15px;">
           <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">退款原因</label>
           <select v-model="refundReason" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);">
@@ -738,6 +738,7 @@ onUnmounted(() => {
 
 .review-dialog-title {
   font-size: 18px;
+  color: #fff;
 }
 
 .review-sku-title {
