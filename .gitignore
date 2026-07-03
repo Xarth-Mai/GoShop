@@ -39,3 +39,6 @@ GoShop
 # Build and log outputs
 bin/
 logs/
+
+# Agent prompts
+prompts/
