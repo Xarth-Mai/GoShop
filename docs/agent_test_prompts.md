@@ -8,7 +8,7 @@ You are working in `/home/lzzz/MyProjects/GoShop`. Do not redesign the architect
 
 Tasks:
 
-1. Run `GOCACHE=/tmp/goshop-go-build go test ./...` and `npm run build` inside `web`.
+1. Run `GOCACHE=/tmp/goshop-go-build go test ./...` and `bun run build` inside `web`.
 2. Use `./deploy/build.sh` to build all service binaries.
 3. Use `./deploy/smoke_run.sh start` to start NATS and all GoShop services, then run `./deploy/smoke_run.sh status` and `./deploy/smoke_run.sh check`.
 4. Through Caddy or direct service ports, manually verify: login as `test_user` with password `123456`, list products, add cart, checkout preview, create order, create payment, mock pay, view order detail.

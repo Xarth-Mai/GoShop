@@ -95,7 +95,7 @@ bash scripts/bootstrap_local_env.sh
 
 由于本项目已实现**单端口统一托管模式**，启动服务前需要先将前端项目编译打包至 `web/dist`（Gin 会自动静态托管该目录）：
 
-1. **构建前端静态资源**（请确保已安装 `bun`，或使用 `npm`/`yarn` 代替）：
+1. **构建前端静态资源**（请确保已安装 `bun`）：
 
    ```bash
    cd web
@@ -206,7 +206,7 @@ go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm doc
 
 ```bash
 GOCACHE=/tmp/goshop-go-build go test ./...
-cd web && npm run build
+cd web && bun run build
 ./deploy/build.sh
 ./deploy/smoke_run.sh start
 ./deploy/smoke_run.sh check

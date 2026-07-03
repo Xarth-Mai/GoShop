@@ -38,6 +38,13 @@ GOCACHE=/tmp/goshop-go-build go test ./...
 GOSHOP_CONFIG=config.yaml go run main.go
 ```
 
+前端安装依赖：
+
+```bash
+cd web
+bun install
+```
+
 前端构建：
 
 ```bash
@@ -56,6 +63,7 @@ bun run build
 ```bash
 ./deploy/smoke_run.sh start
 ./deploy/smoke_run.sh status
+./deploy/smoke_run.sh check
 ./deploy/smoke_run.sh stop
 ```
 
@@ -109,7 +117,7 @@ GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init
 ## 前端约定
 
 - 前端位于 `web/src`，技术栈为 Vue 3 + Pinia + Vue Router + Vanilla CSS。
-- 本仓库前端命令默认使用 `bun`；不要改成 `npm`，除非用户明确要求。
+- 本仓库前端命令及依赖管理完全使用 `bun`；不要改成 `npm`，除非用户明确要求。
 - 保持现有视觉方向中的暖乳白、珊瑚色、克制运营后台风格。
 - 不要新增营销落地页来替代实际应用界面。
 - 修改 UI 后至少运行 `bun run build`，必要时补充浏览器验证。
