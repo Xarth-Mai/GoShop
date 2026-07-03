@@ -45,6 +45,18 @@ const quantity = ref(1)
 const loading = ref(false)
 const message = ref('')
 const messageType = ref<'success' | 'error' | ''>('')
+const productMissing = ref(false)
+const maxQuantity = computed(() => selectedSku.value?.stock ?? 0)
+let redirectTimer: ReturnType<typeof setTimeout> | null = null
+
+const setQuantity = (next: number) => {
+  quantity.value = maxQuantity.value <= 0 ? 0 : Math.min(Math.max(1, next), maxQuantity.value)
+}
+
+const showProductMissing = () => {
+  productMissing.value = true
+  redirectTimer = setTimeout(() => router.push('/'), 3000)
+}
 
 // Coupons state
 const coupons = ref<any[]>([])
@@ -66,13 +78,17 @@ const getProduct = async () => {
       const data = await res.json()
       product.value = data
       selectedSku.value = data.skus?.[0] || null
+      setQuantity(quantity.value)
       
       if (isSeckillProduct.value) {
         fetchStock()
       }
+    } else {
+      showProductMissing()
     }
   } catch (err) {
     console.error('获取商品详情失败:', err)
+    showProductMissing()
   } finally {
     loading.value = false
   }
@@ -150,6 +166,7 @@ const categoryName = computed(() => {
 
 const selectSku = (sku: Sku) => {
   selectedSku.value = sku
+  setQuantity(quantity.value)
   if (isSeckillProduct.value) {
     fetchStock()
   }
@@ -197,6 +214,7 @@ const fetchProductReviews = async () => {
 onMounted(async () => {
   fetchCategories()
   await getProduct()
+  if (productMissing.value) return
   fetchCoupons().finally(() => {
     couponStateReady.value = true
   })
@@ -211,6 +229,9 @@ onUnmounted(() => {
   if (stockTimer) {
     clearInterval(stockTimer)
   }
+  if (redirectTimer) {
+    clearTimeout(redirectTimer)
+  }
 })
 
 // Cloud synced cart add function
@@ -218,6 +239,10 @@ const isAddingToCart = ref(false)
 
 const handleAddToCart = async () => {
   if (!product.value || !selectedSku.value || isAddingToCart.value) return
+  if (maxQuantity.value <= 0 || quantity.value <= 0) {
+    showMessage('商品库存不足，请选择其他规格', 'error')
+    return
+  }
   isAddingToCart.value = true
   
   try {
@@ -275,6 +300,10 @@ const handleStandardPurchase = () => {
     return
   }
   if (!product.value || !selectedSku.value) return
+  if (maxQuantity.value <= 0 || quantity.value <= 0) {
+    showMessage('商品库存不足，请选择其他规格', 'error')
+    return
+  }
 
   // Sync to local cart store and redirect
   cartStore.clearCart()
@@ -356,9 +385,9 @@ const handleStandardPurchase = () => {
         <div class="qty-selection" v-if="product.categoryId !== 1">
           <h4 class="selection-title">数量</h4>
           <div class="qty-control">
-            <button @click="quantity = Math.max(1, quantity - 1)" class="qty-btn" :disabled="quantity <= 1">-</button>
+            <button @click="setQuantity(quantity - 1)" class="qty-btn" :disabled="quantity <= 1">-</button>
             <span class="qty-val">{{ quantity }}</span>
-            <button @click="quantity++" class="qty-btn">+</button>
+            <button @click="setQuantity(quantity + 1)" class="qty-btn" :disabled="quantity >= maxQuantity">+</button>
           </div>
         </div>
 
@@ -398,12 +427,12 @@ const handleStandardPurchase = () => {
               @click="handleAddToCart"
               variant="secondary"
               class="cart-cta"
-              :disabled="isAddingToCart"
+              :disabled="isAddingToCart || maxQuantity <= 0"
               :loading="isAddingToCart"
             >
-              加入购物车
+              {{ maxQuantity <= 0 ? '库存已售罄' : '加入购物车' }}
             </Button>
-            <Button @click="handleStandardPurchase" variant="primary" class="buy-cta">
+            <Button @click="handleStandardPurchase" variant="primary" class="buy-cta" :disabled="maxQuantity <= 0">
               立即购买
             </Button>
           </template>
@@ -425,6 +454,9 @@ const handleStandardPurchase = () => {
         <p>{{ review.comment }}</p>
       </article>
     </section>
+  </div>
+  <div v-else-if="productMissing" class="loading-state">
+    该商品不存在或已下架
   </div>
   <div v-else class="loading-state">
     正在加载商品详情...

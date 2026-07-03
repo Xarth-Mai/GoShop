@@ -204,7 +204,8 @@ func CreateOrder(c *gin.Context) {
 	}
 	result, err := ordersvc.NewService(core.DB).CreateOrder(userID, serviceReq)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "创建订单失败: " + err.Error()})
+		core.Logger.Warn("创建订单失败", zap.Uint("userId", userID), zap.Error(err))
+		c.JSON(http.StatusBadRequest, gin.H{"message": createOrderUserMessage(err)})
 		return
 	}
 	enqueueOrderPaymentTimeout(result.OrderID, result.PayExpireAt)
@@ -215,6 +216,29 @@ func CreateOrder(c *gin.Context) {
 		"payExpireAt": result.PayExpireAt,
 		"totalAmount": result.TotalAmount,
 	})
+}
+
+func createOrderUserMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "库存不足"):
+		return "商品库存不足，请调整购买数量"
+	case strings.Contains(msg, "商品数量必须大于 0"):
+		return "商品数量必须大于 0"
+	case strings.Contains(msg, "下单商品清单不能为空"):
+		return "下单商品清单不能为空"
+	case strings.Contains(msg, "商品规格 ID"):
+		return "商品规格不存在或已下架"
+	case strings.Contains(msg, "收货地址不存在"):
+		return "收货地址不存在，请重新选择"
+	case strings.Contains(msg, "优惠券"):
+		return "优惠券不可用或已失效，请重新选择"
+	default:
+		return "订单创建失败，请稍后重试"
+	}
 }
 
 // PreviewCheckout 后端统一结算试算接口
@@ -245,7 +269,8 @@ func PreviewCheckout(c *gin.Context) {
 	}
 	preview, err := checkoutsvc.NewService(core.ReplicaDB).Calculate(userID, req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "结算试算失败: " + err.Error()})
+		core.Logger.Warn("结算试算失败", zap.Uint("userId", userID), zap.Error(err))
+		c.JSON(http.StatusBadRequest, gin.H{"message": createOrderUserMessage(err)})
 		return
 	}
 	c.JSON(http.StatusOK, preview)
