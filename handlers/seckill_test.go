@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"GoShop/core"
+	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -32,10 +33,23 @@ func TestSeckillRequiresSkuID(t *testing.T) {
 }
 
 func TestSeckillStockKeyUsesSelectedSku(t *testing.T) {
-	if got := seckillStockKey(3); got != "seckill:stock:3" {
-		t.Fatalf("expected sku 3 stock key, got %q", got)
+	if got := seckillStockKey(22); got != "seckill:stock:22" {
+		t.Fatalf("expected sku 22 stock key, got %q", got)
 	}
-	if !isSeckillSku(3) || isSeckillSku(4) {
-		t.Fatal("expected only configured seckill SKUs to be allowed")
+}
+
+func TestSeckillProductSkuUsesCategory(t *testing.T) {
+	claudePhoneLite := models.Sku{ID: 22, Spu: &models.Spu{CategoryID: seckillCategoryID}}
+	if !isSeckillProductSku(claudePhoneLite) {
+		t.Fatal("expected category 1 SKU to be eligible for seckill even when its SKU ID is not in the legacy dashboard list")
+	}
+
+	laptop := models.Sku{ID: 4, Spu: &models.Spu{CategoryID: 2}}
+	if isSeckillProductSku(laptop) {
+		t.Fatal("expected non-seckill category SKU to be rejected")
+	}
+
+	if isSeckillProductSku(models.Sku{ID: 22}) {
+		t.Fatal("expected SKU without loaded SPU to be rejected")
 	}
 }

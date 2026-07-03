@@ -74,7 +74,7 @@ func internalGetProductSku(c *gin.Context) {
 	}
 
 	var sku models.Sku
-	if err := core.ReplicaDB.Where("id = ?", id).First(&sku).Error; err != nil {
+	if err := core.ReplicaDB.Preload("Spu").Where("id = ?", id).First(&sku).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "sku not found"})
 		return
 	}

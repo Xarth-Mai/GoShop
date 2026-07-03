@@ -43,6 +43,7 @@ type Sku struct {
 	SalesVolume int       `gorm:"column:sales_volume;default:0" json:"salesVolume"`
 	CreatedAt   time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 	UpdatedAt   time.Time `gorm:"column:updated_at;default:CURRENT_TIMESTAMP" json:"updatedAt"`
+	Spu         *Spu      `gorm:"foreignKey:SpuID" json:"spu,omitempty"`
 }
 
 // SeedProducts 保留旧单体/测试调用兼容；微服务启动请使用 SeedServiceData 按服务名分库灌入。

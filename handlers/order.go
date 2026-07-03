@@ -726,6 +726,8 @@ else
 end
 `
 
+const seckillCategoryID uint = 1
+
 var seckillSkuIDs = []uint{1, 2, 3}
 
 type SeckillReq struct {
@@ -736,13 +738,8 @@ func seckillStockKey(skuID uint) string {
 	return fmt.Sprintf("seckill:stock:%d", skuID)
 }
 
-func isSeckillSku(skuID uint) bool {
-	for _, id := range seckillSkuIDs {
-		if id == skuID {
-			return true
-		}
-	}
-	return false
+func isSeckillProductSku(sku models.Sku) bool {
+	return sku.Spu != nil && sku.Spu.CategoryID == seckillCategoryID
 }
 
 func restoreSeckillStock(ctx context.Context, orderID string) {
@@ -776,7 +773,7 @@ func Seckill(c *gin.Context) {
 	userID := userIDVal.(uint)
 
 	var req SeckillReq
-	if err := c.ShouldBindJSON(&req); err != nil || !isSeckillSku(req.SkuID) {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "请选择秒杀规格"})
 		return
 	}
@@ -788,6 +785,16 @@ func Seckill(c *gin.Context) {
 
 	ctx := context.Background()
 	stockKey := seckillStockKey(req.SkuID)
+
+	var skuInfo models.Sku
+	if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", req.SkuID), nil, &skuInfo); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "商品规格不存在"})
+		return
+	}
+	if !isSeckillProductSku(skuInfo) {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "请选择秒杀规格"})
+		return
+	}
 
 	// 1. Redis Lua 预扣库存
 	res, err := core.RedisClient.Eval(ctx, seckillLua, []string{stockKey}, 1).Result()
@@ -815,13 +822,6 @@ func Seckill(c *gin.Context) {
 
 	// 2. 获取剩余库存
 	leftStock, _ := core.RedisClient.Get(ctx, stockKey).Result()
-
-	var skuInfo models.Sku
-	if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", req.SkuID), nil, &skuInfo); err != nil {
-		core.RedisClient.IncrBy(ctx, stockKey, 1)
-		c.JSON(http.StatusBadRequest, gin.H{"message": "商品规格不存在"})
-		return
-	}
 
 	// 3. 生成订单并交给订单服务写入数据库
 	orderID := fmt.Sprintf("SK-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
@@ -866,7 +866,7 @@ func GetMetrics(c *gin.Context) {
 			val, _ := strconv.Atoi(stockStr)
 			stock += val
 		}
-		if skuID, err := strconv.ParseUint(c.Query("skuId"), 10, 64); err == nil && isSeckillSku(uint(skuID)) {
+		if skuID, err := strconv.ParseUint(c.Query("skuId"), 10, 64); err == nil && skuID > 0 {
 			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(uint(skuID))).Result()
 			if err == nil {
 				val, _ := strconv.Atoi(stockStr)

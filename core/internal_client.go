@@ -94,7 +94,7 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		if !ok {
 			return fmt.Errorf("invalid dest type for product fallback")
 		}
-		return db.Where("id = ?", id).First(destSku).Error
+		return db.Preload("Spu").Where("id = ?", id).First(destSku).Error
 	}
 
 	if targetPort == 8102 && method == "GET" && strings.HasPrefix(path, "/api/internal/products/") && strings.HasSuffix(path, "/cart-summary") {
