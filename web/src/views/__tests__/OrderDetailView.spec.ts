@@ -38,7 +38,13 @@ describe('OrderDetailView.vue', () => {
 
     const wrapper = mount(OrderDetailView)
     await wrapper.vm.$nextTick()
-    expect(wrapper.text()).toContain('正在加载订单详情...')
+    expect(wrapper.find('.detail-grid.skeleton-grid').exists()).toBe(true)
+    expect(wrapper.find('.main-column .skeleton-order-card').exists()).toBe(true)
+    expect(wrapper.find('.main-column .skeleton-timeline-card').exists()).toBe(true)
+    expect(wrapper.findAll('.side-column .detail-card')).toHaveLength(3)
+    expect(wrapper.find('.side-column .skeleton-summary-card').exists()).toBe(true)
+    expect(wrapper.find('.side-column .skeleton-payment-card').exists()).toBe(true)
+    expect(wrapper.find('.side-column .skeleton-aftersale-card').exists()).toBe(true)
   })
 
   it('renders not found when order does not exist', async () => {

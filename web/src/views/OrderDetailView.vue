@@ -267,17 +267,53 @@ onUnmounted(() => {
       <h1 class="typography-display-sm">订单详情</h1>
     </div>
 
-    <div v-if="loading" class="skeleton-container">
-      <div class="skeleton skeleton-title"></div>
-      <div class="skeleton-layout">
-        <div class="skeleton-main">
-          <div class="skeleton skeleton-card"></div>
-          <div class="skeleton skeleton-card"></div>
-        </div>
-        <div class="skeleton-side">
-          <div class="skeleton skeleton-card skeleton-side-card"></div>
-        </div>
-      </div>
+    <div v-if="loading" class="detail-grid skeleton-grid" aria-label="订单详情加载中">
+      <section class="main-column">
+        <Card variant="cream" class="detail-card skeleton-order-card">
+          <div class="skeleton-row skeleton-row-head">
+            <div class="skeleton skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton skeleton-badge"></div>
+          </div>
+          <div class="skeleton skeleton-address"></div>
+          <div class="skeleton skeleton-line"></div>
+          <div class="skeleton skeleton-line skeleton-line-wide"></div>
+        </Card>
+
+        <Card variant="cream" class="detail-card skeleton-timeline-card">
+          <div class="skeleton skeleton-line skeleton-line-sm"></div>
+          <div v-for="n in 3" :key="n" class="skeleton-timeline-row">
+            <span class="skeleton skeleton-dot"></span>
+            <span class="skeleton skeleton-line"></span>
+          </div>
+        </Card>
+      </section>
+
+      <aside class="side-column">
+        <Card variant="cream" class="detail-card skeleton-summary-card">
+          <div class="skeleton skeleton-line skeleton-line-sm"></div>
+          <div v-for="n in 5" :key="n" class="skeleton-row">
+            <span class="skeleton skeleton-line"></span>
+            <span class="skeleton skeleton-line skeleton-line-xs"></span>
+          </div>
+          <div class="skeleton skeleton-button"></div>
+        </Card>
+
+        <Card variant="cream" class="detail-card skeleton-payment-card">
+          <div class="skeleton skeleton-line skeleton-line-sm"></div>
+          <div v-for="n in 4" :key="n" class="skeleton-row">
+            <span class="skeleton skeleton-line"></span>
+            <span class="skeleton skeleton-line skeleton-line-xs"></span>
+          </div>
+        </Card>
+
+        <Card variant="cream" class="detail-card skeleton-aftersale-card">
+          <div class="skeleton skeleton-line skeleton-line-sm"></div>
+          <div v-for="n in 2" :key="n" class="skeleton-row">
+            <span class="skeleton skeleton-line"></span>
+            <span class="skeleton skeleton-line skeleton-line-xs"></span>
+          </div>
+        </Card>
+      </aside>
     </div>
     <div v-else-if="!order" class="empty-state">订单不存在或无权访问</div>
 
@@ -577,41 +613,94 @@ onUnmounted(() => {
   border-radius: 8px;
 }
 
-.skeleton-container {
-  padding: var(--spacing-md);
-}
-
-.skeleton-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: var(--spacing-lg);
-}
-
-.skeleton-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-}
-
 .skeleton {
-  border-radius: 8px;
+  display: block;
+  border-radius: 4px;
   background: linear-gradient(90deg, var(--colors-surface-soft) 25%, var(--colors-hairline-soft) 37%, var(--colors-surface-soft) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
 }
 
-.skeleton-title {
-  width: 220px;
-  height: 32px;
-  margin-bottom: var(--spacing-lg);
+.skeleton-order-card {
+  min-height: 230px;
 }
 
-.skeleton-card {
-  height: 180px;
+.skeleton-timeline-card {
+  min-height: 190px;
 }
 
-.skeleton-side-card {
-  height: 200px;
+.skeleton-summary-card {
+  min-height: 260px;
+}
+
+.skeleton-payment-card {
+  min-height: 190px;
+}
+
+.skeleton-aftersale-card {
+  min-height: 130px;
+}
+
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: 8px 0;
+}
+
+.skeleton-row-head {
+  padding: 0 0 var(--spacing-md);
+}
+
+.skeleton-line {
+  width: 55%;
+  height: 14px;
+}
+
+.skeleton-line-wide {
+  width: 72%;
+}
+
+.skeleton-line-sm {
+  width: 32%;
+}
+
+.skeleton-line-xs {
+  width: 24%;
+}
+
+.skeleton-badge {
+  width: 64px;
+  height: 28px;
+  border-radius: 999px;
+}
+
+.skeleton-address {
+  width: 100%;
+  height: 58px;
+  margin-bottom: var(--spacing-md);
+}
+
+.skeleton-button {
+  width: 120px;
+  height: 36px;
+  margin: var(--spacing-md) 0 0 auto;
+  border-radius: 999px;
+}
+
+.skeleton-timeline-row {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md) 0 0;
+}
+
+.skeleton-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 3px;
+  border-radius: 999px;
 }
 
 @keyframes shimmer {
@@ -681,8 +770,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 900px) {
-  .detail-grid,
-  .skeleton-layout {
+  .detail-grid {
     grid-template-columns: 1fr;
   }
 }

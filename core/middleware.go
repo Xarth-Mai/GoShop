@@ -183,12 +183,6 @@ func SignAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// 如果是系统重置接口，免签放行以方便测试
-		if c.Request.URL.Path == "/api/reset" {
-			c.Next()
-			return
-		}
-
 		timestampStr := c.GetHeader("X-Timestamp")
 		nonce := c.GetHeader("X-Nonce")
 		clientSign := c.GetHeader("X-Sign")

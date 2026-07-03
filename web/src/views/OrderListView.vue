@@ -131,22 +131,6 @@ const getRemainingSeconds = (order: OrderInfo) => {
   return diff
 }
 
-const handleReset = async () => {
-  try {
-    const res = await signedFetch('/api/reset', {
-      method: 'POST'
-    })
-    if (res.ok) {
-      allOrders.value = []
-      pendingOrders.value = []
-      await fetchMetrics()
-      await fetchAllOrders()
-    }
-  } catch (err) {
-    console.error('系统状态重置失败:', err)
-  }
-}
-
 // Open refund request modal
 const openRefund = (orderId: string) => {
   refundOrderId.value = orderId
@@ -445,7 +429,6 @@ onUnmounted(() => {
           <div class="dashboard-header">
             <span class="pulse-dot"></span>
             <h3 class="dashboard-title">技术引擎看板</h3>
-            <button @click="handleReset" class="reset-btn">重置状态</button>
           </div>
 
           <!-- Stats Grid -->
@@ -847,20 +830,6 @@ onUnmounted(() => {
   margin: 0;
   flex-grow: 1;
   color: var(--colors-sand-light, #f4ecd8);
-}
-
-.reset-btn {
-  background-color: transparent;
-  border: 1px solid var(--colors-primary);
-  color: var(--colors-primary);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.reset-btn:hover {
-  background-color: var(--colors-primary);
-  color: var(--colors-on-dark);
 }
 
 .stats-grid {

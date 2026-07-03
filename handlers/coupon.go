@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"GoShop/core"
@@ -13,6 +14,11 @@ import (
 
 type ReceiveCouponReq struct {
 	CouponID uint `json:"couponId" binding:"required"`
+}
+
+type couponWithClaimed struct {
+	models.Coupon
+	Claimed bool `json:"claimed"`
 }
 
 // GetCoupons 获取可领取的优惠券列表
@@ -35,7 +41,50 @@ func GetCoupons(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, coupons)
+	userID, loggedIn := optionalUserID(c)
+	if !loggedIn {
+		result := make([]couponWithClaimed, 0, len(coupons))
+		for _, coupon := range coupons {
+			result = append(result, couponWithClaimed{Coupon: coupon})
+		}
+		c.JSON(http.StatusOK, result)
+		return
+	}
+
+	var claimedIDs []uint
+	if err := core.ReplicaDB.Model(&models.UserCoupon{}).
+		Where("user_id = ?", userID).
+		Pluck("coupon_id", &claimedIDs).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取优惠券领取状态失败: " + err.Error()})
+		return
+	}
+
+	claimed := make(map[uint]bool, len(claimedIDs))
+	for _, couponID := range claimedIDs {
+		claimed[couponID] = true
+	}
+	result := make([]couponWithClaimed, 0, len(coupons))
+	for _, coupon := range coupons {
+		result = append(result, couponWithClaimed{Coupon: coupon, Claimed: claimed[coupon.ID]})
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func optionalUserID(c *gin.Context) (uint, bool) {
+	if userIDVal, exists := c.Get("userId"); exists {
+		userID, ok := userIDVal.(uint)
+		return userID, ok
+	}
+
+	parts := strings.SplitN(c.GetHeader("Authorization"), " ", 2)
+	if len(parts) != 2 || parts[0] != "Bearer" {
+		return 0, false
+	}
+	payload, err := core.ParseAndVerifyToken(parts[1], "access")
+	if err != nil {
+		return 0, false
+	}
+	return payload.UserID, true
 }
 
 // GetUserCoupons 获取当前用户已拥有的可用卡券

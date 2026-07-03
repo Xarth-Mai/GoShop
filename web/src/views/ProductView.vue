@@ -103,23 +103,14 @@ const fetchCoupons = async () => {
   try {
     const res = await signedFetch('/api/coupons')
     if (res.ok) {
-      coupons.value = await res.json()
+      const data = await res.json()
+      coupons.value = data
+      claimedCouponIDs.value = data
+        .filter((cp: any) => cp.claimed || cp.isClaimed)
+        .map((cp: any) => cp.id)
     }
   } catch (err) {
     console.error('获取优惠券失败:', err)
-  }
-}
-
-const fetchUserCoupons = async () => {
-  if (!authStore.isLoggedIn) return
-  try {
-    const res = await signedFetch('/api/user-coupons')
-    if (res.ok) {
-      const data = await res.json()
-      claimedCouponIDs.value = data.map((uc: any) => uc.couponId)
-    }
-  } catch (err) {
-    console.error('获取已领卡券失败:', err)
   }
 }
 
@@ -147,7 +138,9 @@ const claimCoupon = async (couponId: number) => {
     const data = await res.json()
     if (res.ok) {
       showMessage('优惠券领取成功！已存入您的卡券包', 'success')
-      claimedCouponIDs.value.push(couponId)
+      if (!claimedCouponIDs.value.includes(couponId)) {
+        claimedCouponIDs.value.push(couponId)
+      }
     } else {
       showMessage(data.message || '优惠券领取失败', 'error')
     }
@@ -167,6 +160,9 @@ const categoryName = computed(() => {
 
 const selectSku = (sku: Sku) => {
   selectedSku.value = sku
+  if (isSeckillProduct.value) {
+    fetchStock()
+  }
 }
 
 const showMessage = (msg: string, type: 'success' | 'error') => {
@@ -179,12 +175,12 @@ const showMessage = (msg: string, type: 'success' | 'error') => {
 }
 
 const fetchStock = async () => {
-  if (!isSeckillProduct.value) return
+  if (!isSeckillProduct.value || !selectedSku.value) return
   try {
-    const res = await signedFetch('/api/metrics')
+    const res = await signedFetch(`/api/metrics?skuId=${selectedSku.value.id}`)
     if (res.ok) {
       const data = await res.json()
-      backendStock.value = data.metrics.seckillStock
+      backendStock.value = data.metrics.seckillSkuStock ?? data.metrics.seckillStock
     }
   } catch (err) {
     console.error('获取秒杀库存失败:', err)
@@ -211,7 +207,7 @@ const fetchProductReviews = async () => {
 onMounted(async () => {
   fetchCategories()
   await getProduct()
-  Promise.all([fetchCoupons(), fetchUserCoupons()]).finally(() => {
+  fetchCoupons().finally(() => {
     couponStateReady.value = true
   })
   fetchProductReviews()

@@ -803,10 +803,8 @@ func Seckill(c *gin.Context) {
 	}
 
 	if statusVal == -1 {
-		// 未初始化，在此重新设定为 87
-		core.RedisClient.Set(ctx, stockKey, 87, 0)
-		res, _ = core.RedisClient.Eval(ctx, seckillLua, []string{stockKey}, 1).Result()
-		statusVal, _ = res.(int64)
+		c.JSON(http.StatusBadRequest, gin.H{"message": "秒杀库存未初始化"})
+		return
 	}
 
 	if statusVal == 0 {
@@ -858,6 +856,7 @@ func GetMetrics(c *gin.Context) {
 
 	// 获取秒杀商品缓存库存数
 	var stock int
+	var skuStock *int
 	if core.RedisClient != nil {
 		for _, skuID := range seckillSkuIDs {
 			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(skuID)).Result()
@@ -866,6 +865,16 @@ func GetMetrics(c *gin.Context) {
 			}
 			val, _ := strconv.Atoi(stockStr)
 			stock += val
+		}
+		if skuID, err := strconv.ParseUint(c.Query("skuId"), 10, 64); err == nil && isSeckillSku(uint(skuID)) {
+			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(uint(skuID))).Result()
+			if err == nil {
+				val, _ := strconv.Atoi(stockStr)
+				skuStock = &val
+			} else if err == redis.Nil {
+				val := 0
+				skuStock = &val
+			}
 		}
 	}
 
@@ -909,13 +918,18 @@ func GetMetrics(c *gin.Context) {
 		core.DB.Where("status = ?", models.OrderStatusPendingPayment).Order("created_at desc").Find(&pendingOrders)
 	}
 
+	metrics := gin.H{
+		"seckillStock": stock,
+		"lockStock":    lockStock,
+		"ordersPaid":   ordersPaid,
+		"revenue":      revenueStr,
+	}
+	if skuStock != nil {
+		metrics["seckillSkuStock"] = *skuStock
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"metrics": gin.H{
-			"seckillStock": stock,
-			"lockStock":    lockStock,
-			"ordersPaid":   ordersPaid,
-			"revenue":      revenueStr,
-		},
+		"metrics":       metrics,
 		"logs":          logs,
 		"pendingOrders": pendingOrders,
 	})

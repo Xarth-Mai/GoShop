@@ -123,9 +123,9 @@ func migrationModelsForService(serviceName string) []interface{} {
 			&models.Role{}, &models.Permission{}, &models.RolePermission{},
 		}
 	case "goshop-inventory-service":
-		return []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}}
+		return []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}, &models.InboxEvent{}}
 	case "goshop-promotion-service":
-		return []interface{}{&models.Coupon{}, &models.UserCoupon{}}
+		return []interface{}{&models.Coupon{}, &models.UserCoupon{}, &models.InboxEvent{}}
 	case "goshop-order-service":
 		return []interface{}{
 			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},

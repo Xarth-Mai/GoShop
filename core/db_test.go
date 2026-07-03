@@ -25,6 +25,14 @@ func TestOutboxOwnersMigrateOutboxTable(t *testing.T) {
 	}
 }
 
+func TestInboxConsumersMigrateInboxTable(t *testing.T) {
+	for _, service := range []string{"", "goshop-order-service", "goshop-inventory-service", "goshop-promotion-service"} {
+		if !hasModel(migrationModelsForService(service), &models.InboxEvent{}) {
+			t.Fatalf("%s should migrate inbox_events", service)
+		}
+	}
+}
+
 func hasModel(modelsForService []interface{}, want interface{}) bool {
 	wantType := reflect.TypeOf(want)
 	for _, model := range modelsForService {
