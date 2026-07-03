@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useCartStore, type CartItem } from '../cart'
@@ -42,6 +42,10 @@ describe('cart store cloud merge', () => {
     useAuthStore().login('u', 'token')
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('keeps local-only items when cloud cart is fetched', async () => {
     vi.mocked(signedFetch).mockResolvedValue({
       ok: true,
@@ -67,5 +71,27 @@ describe('cart store cloud merge', () => {
     await cart.fetchCloudCart()
 
     expect(cart.items).toEqual([localItem])
+  })
+
+  it('debounces cloud quantity updates', async () => {
+    vi.useFakeTimers()
+    vi.mocked(signedFetch).mockResolvedValue({ ok: true } as Response)
+
+    const cart = useCartStore()
+    cart.items.push({ ...localItem })
+
+    await cart.updateQuantity(1, 2)
+    await cart.updateQuantity(1, 3)
+
+    expect(cart.items[0].quantity).toBe(3)
+    expect(signedFetch).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(350)
+
+    expect(signedFetch).toHaveBeenCalledTimes(1)
+    expect(signedFetch).toHaveBeenCalledWith('/api/cart', {
+      method: 'POST',
+      body: JSON.stringify({ skuId: 1, quantity: 3 })
+    })
   })
 })

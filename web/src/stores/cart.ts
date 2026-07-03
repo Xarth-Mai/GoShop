@@ -17,6 +17,7 @@ export const useCartStore = defineStore('cart', () => {
   const items = ref<CartItem[]>([])
   const selectedSkuIDs = ref<number[]>([]) // 被选中的 SKU ID 列表
   const authStore = useAuthStore()
+  const quantitySyncTimers = new Map<number, ReturnType<typeof setTimeout>>()
 
   // Load cart from localStorage
   const storedCart = localStorage.getItem('goshop_cart')
@@ -135,6 +136,26 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
+  function syncQuantityLater(skuId: number, quantity: number) {
+    clearTimeout(quantitySyncTimers.get(skuId))
+    quantitySyncTimers.set(skuId, setTimeout(async () => {
+      quantitySyncTimers.delete(skuId)
+      try {
+        await signedFetch('/api/cart', {
+          method: 'POST',
+          body: JSON.stringify({ skuId, quantity })
+        })
+      } catch (e) {
+        console.warn('更新云端购物车数量失败: ', e)
+      }
+    }, 350))
+  }
+
+  function cancelQuantitySync(skuId: number) {
+    clearTimeout(quantitySyncTimers.get(skuId))
+    quantitySyncTimers.delete(skuId)
+  }
+
   async function updateQuantity(skuId: number, quantity: number) {
     const item = items.value.find(i => i.skuId === skuId)
     if (item) {
@@ -143,19 +164,13 @@ export const useCartStore = defineStore('cart', () => {
 
       // 云同步
       if (authStore.isLoggedIn) {
-        try {
-          await signedFetch('/api/cart', {
-            method: 'POST',
-            body: JSON.stringify({ skuId, quantity: item.quantity })
-          })
-        } catch (e) {
-          console.warn('更新云端购物车数量失败: ', e)
-        }
+        syncQuantityLater(skuId, item.quantity)
       }
     }
   }
 
   async function removeFromCart(skuId: number) {
+    cancelQuantitySync(skuId)
     items.value = items.value.filter(item => item.skuId !== skuId)
     selectedSkuIDs.value = selectedSkuIDs.value.filter(id => id !== skuId)
     saveCart()
@@ -173,6 +188,8 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   function clearCart() {
+    quantitySyncTimers.forEach(timer => clearTimeout(timer))
+    quantitySyncTimers.clear()
     items.value = []
     selectedSkuIDs.value = []
     saveCart()
