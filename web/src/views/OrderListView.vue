@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
 import Badge from '../components/ui/Badge.vue'
+import FormModal from '../components/ui/FormModal.vue'
 import { signedFetch } from '../api/request'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
@@ -498,35 +499,29 @@ onUnmounted(() => {
     </div>
 
     <!-- Refund Reason Application Dialog -->
-    <div class="modal-overlay" v-if="showRefundDialog">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>申请退款售后</h3>
-          <button class="close-btn" @click="showRefundDialog = false">&times;</button>
+    <FormModal v-if="showRefundDialog" title="申请退款售后" @close="showRefundDialog = false">
+      <div class="form-modal-body">
+        <div class="form-input-unit full-width">
+          <label>退款原因</label>
+          <select v-model="refundReason" class="refund-select-control">
+            <option value="商品不想要了/买错了">商品不想要了/买错了</option>
+            <option value="商品有破损/质量问题">商品有破损/质量问题</option>
+            <option value="快递迟迟未送达">快递迟迟未送达</option>
+            <option value="商家缺货协商退款">商家缺货协商退款</option>
+          </select>
         </div>
-        <div class="modal-body form-modal-body">
-          <div class="form-input-unit full-width">
-            <label>退款原因</label>
-            <select v-model="refundReason" class="refund-select-control">
-              <option value="商品不想要了/买错了">商品不想要了/买错了</option>
-              <option value="商品有破损/质量问题">商品有破损/质量问题</option>
-              <option value="快递迟迟未送达">快递迟迟未送达</option>
-              <option value="商家缺货协商退款">商家缺货协商退款</option>
-            </select>
-          </div>
 
-          <div class="form-input-unit full-width">
-            <label>上传退款凭证 (静态演示图链接)</label>
-            <input v-model="refundProof" class="refund-input-control" placeholder="凭证图片地址" />
-          </div>
+        <div class="form-input-unit full-width">
+          <label>上传退款凭证 (静态演示图链接)</label>
+          <input v-model="refundProof" class="refund-input-control" placeholder="凭证图片地址" />
+        </div>
 
-          <div class="form-actions-row">
-            <Button @click="showRefundDialog = false" variant="secondary">取消</Button>
-            <Button @click="submitRefund" variant="primary">提交退款申请</Button>
-          </div>
+        <div class="form-actions-row">
+          <Button @click="showRefundDialog = false" variant="secondary">取消</Button>
+          <Button @click="submitRefund" variant="primary">提交退款申请</Button>
         </div>
       </div>
-    </div>
+    </FormModal>
 
     <!-- Confirm Receive Modal -->
     <Modal
@@ -1012,57 +1007,6 @@ onUnmounted(() => {
   border-radius: var(--rounded-md);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   z-index: 1000;
-}
-
-/* Modal overlays styles duplicate */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(24, 23, 21, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
-.modal-card {
-  background-color: var(--colors-canvas);
-  border-radius: var(--rounded-lg);
-  border: 1px solid var(--colors-hairline);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
-  width: 90%;
-  max-width: 480px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.modal-header {
-  padding: var(--spacing-md) var(--spacing-xl);
-  border-bottom: 1px solid var(--colors-hairline-soft);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.modal-header h3 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: 18px;
-}
-
-.close-btn {
-  background: none;
-  font-size: 24px;
-  color: var(--colors-muted);
-  cursor: pointer;
-}
-
-.modal-body {
-  padding: var(--spacing-xl);
 }
 
 .form-modal-body {

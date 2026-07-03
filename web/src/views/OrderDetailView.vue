@@ -7,6 +7,7 @@ import Badge from '../components/ui/Badge.vue'
 import { signedFetch } from '../api/request'
 import { useToastStore } from '../stores/toast'
 import Modal from '../components/ui/Modal.vue'
+import FormModal from '../components/ui/FormModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -428,10 +429,12 @@ onUnmounted(() => {
         </Card>
       </aside>
     </div>
-    <!-- 商品评价弹窗 -->
-    <div v-if="showReviewDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
-      <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
-        <h3 class="review-dialog-title">{{ isViewingReview ? '查看商品评价' : '发表商品评价' }}</h3>
+    <FormModal
+      v-if="showReviewDialog"
+      :title="isViewingReview ? '查看商品评价' : '发表商品评价'"
+      @close="showReviewDialog = false"
+    >
+      <div class="modal-form">
         <p class="review-sku-title">评价商品：{{ reviewForm.skuTitle }}</p>
         
         <div class="review-field">
@@ -451,35 +454,37 @@ onUnmounted(() => {
         </div>
 
         <div class="review-actions">
-          <button @click="showReviewDialog = false" :disabled="isSubmittingReview" class="review-button review-button-muted">{{ isViewingReview ? '关闭' : '取消' }}</button>
-          <button v-if="!isViewingReview" @click="submitReview" :disabled="isSubmittingReview" class="review-button review-button-primary">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</button>
+          <Button variant="secondary" @click="showReviewDialog = false" :disabled="isSubmittingReview">{{ isViewingReview ? '关闭' : '取消' }}</Button>
+          <Button v-if="!isViewingReview" @click="submitReview" :disabled="isSubmittingReview">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</Button>
         </div>
       </div>
-    </div>
+    </FormModal>
 
-    <!-- 退款申请弹窗 -->
-    <div v-if="showRefundDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
-      <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
-        <h3 style="margin-bottom: 15px; font-size: 18px; color: #fff;">申请退款售后</h3>
-        <div style="margin-bottom: 15px;">
-          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">退款原因</label>
-          <select v-model="refundReason" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);">
+    <FormModal
+      v-if="showRefundDialog"
+      title="申请退款售后"
+      @close="showRefundDialog = false"
+    >
+      <div class="modal-form">
+        <div class="review-field">
+          <label class="review-label">退款原因</label>
+          <select v-model="refundReason" class="review-input">
             <option value="商品不想要了/买错了">商品不想要了/买错了</option>
             <option value="商品有破损/质量问题">商品有破损/质量问题</option>
             <option value="快递迟迟未送达">快递迟迟未送达</option>
             <option value="商家缺货协商退款">商家缺货协商退款</option>
           </select>
         </div>
-        <div style="margin-bottom: 15px;">
-          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">退款凭证</label>
-          <input v-model="refundProof" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);" />
+        <div class="review-field">
+          <label class="review-label">退款凭证</label>
+          <input v-model="refundProof" class="review-input" />
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 10px;">
-          <button @click="showRefundDialog = false" :disabled="isSubmittingRefund" style="padding: 6px 12px; background: #7f8c8d; border: none; border-radius: 4px; color: white; cursor: pointer;">取消</button>
-          <button @click="submitRefund" :disabled="isSubmittingRefund" style="padding: 6px 12px; background: #e67e22; border: none; border-radius: 4px; color: white; cursor: pointer;">{{ isSubmittingRefund ? '提交中...' : '提交退款申请' }}</button>
+        <div class="review-actions">
+          <Button variant="secondary" @click="showRefundDialog = false" :disabled="isSubmittingRefund">取消</Button>
+          <Button @click="submitRefund" :disabled="isSubmittingRefund">{{ isSubmittingRefund ? '提交中...' : '提交退款申请' }}</Button>
         </div>
       </div>
-    </div>
+    </FormModal>
 
     <!-- Confirm Receive Modal -->
     <Modal
@@ -730,36 +735,36 @@ onUnmounted(() => {
   }
 }
 
-.review-dialog-title,
+.modal-form,
 .review-sku-title,
 .review-field {
   margin-bottom: 15px;
 }
 
-.review-dialog-title {
-  font-size: 18px;
-  color: #fff;
+.modal-form {
+  width: min(100%, 450px);
 }
 
 .review-sku-title {
-  font-weight: bold;
-  color: #f39c12;
+  font-weight: 600;
+  color: var(--colors-ink);
 }
 
 .review-label {
   display: block;
   margin-bottom: 5px;
   font-size: 14px;
-  color: #ccc;
+  color: var(--colors-muted);
 }
 
 .review-input {
   width: 100%;
   padding: 8px;
-  border-radius: 4px;
-  background: #2c2c35;
-  color: #fff;
-  border: 1px solid rgba(255,255,255,0.2);
+  border: 1px solid var(--colors-hairline);
+  border-radius: var(--rounded-md);
+  background: var(--colors-canvas);
+  color: var(--colors-ink);
+  font: inherit;
 }
 
 .review-textarea {
@@ -770,22 +775,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-}
-
-.review-button {
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  color: white;
-  cursor: pointer;
-}
-
-.review-button-muted {
-  background: #7f8c8d;
-}
-
-.review-button-primary {
-  background: #e67e22;
+  margin-top: var(--spacing-md);
 }
 
 @media (max-width: 900px) {

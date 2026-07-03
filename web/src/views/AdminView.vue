@@ -141,6 +141,11 @@ const logout = () => {
   border: 1px solid var(--colors-hairline);
 }
 
+.shop-link {
+  min-width: 64px;
+  padding: 0 16px;
+}
+
 .admin-main {
   padding: var(--spacing-xl);
 }
