@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_cart_items_user_id ON cart_items(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cart_user_sku ON cart_items(user_id, sku_id);
 
 CREATE TABLE IF NOT EXISTS orders (
     id VARCHAR(64) PRIMARY KEY,

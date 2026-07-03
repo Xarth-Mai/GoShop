@@ -62,6 +62,41 @@ func SeedServiceData(db *gorm.DB, serviceName string) error {
 	}
 }
 
+func CleanupDuplicateCartItems(db *gorm.DB) error {
+	if !db.Migrator().HasTable(&CartItem{}) {
+		return nil
+	}
+
+	type duplicateCartItem struct {
+		UserID   uint
+		SkuID    uint
+		KeepID   uint
+		Quantity int
+	}
+
+	var duplicates []duplicateCartItem
+	if err := db.Raw(`
+		SELECT user_id, sku_id, MAX(id) AS keep_id, MAX(quantity) AS quantity
+		FROM cart_items
+		GROUP BY user_id, sku_id
+		HAVING COUNT(*) > 1
+	`).Scan(&duplicates).Error; err != nil {
+		return err
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		for _, item := range duplicates {
+			if err := tx.Model(&CartItem{}).Where("id = ?", item.KeepID).Update("quantity", item.Quantity).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ? AND sku_id = ? AND id <> ?", item.UserID, item.SkuID, item.KeepID).Delete(&CartItem{}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func SeedShippingData(db *gorm.DB) error {
 	template := ShippingTemplate{
 		ID:            1,
@@ -146,6 +181,8 @@ func SeedProductCatalog(db *gorm.DB) error {
 		{ID: 2, Name: "笔记本", SortOrder: 2, ParentID: 0},
 		{ID: 3, Name: "穿戴数码", SortOrder: 3, ParentID: 0},
 		{ID: 4, Name: "智能平板", SortOrder: 4, ParentID: 0},
+		{ID: 9, Name: "智能家居", SortOrder: 5, ParentID: 0},
+		{ID: 10, Name: "配件外设", SortOrder: 6, ParentID: 0},
 
 		{ID: 5, Name: "5G 手机", SortOrder: 1, ParentID: 1},
 		{ID: 6, Name: "折叠屏", SortOrder: 2, ParentID: 1},
@@ -203,6 +240,19 @@ func SeedProductCatalog(db *gorm.DB) error {
 			DetailHTML:  "<p>Spike Pad Air 详细介绍内容...</p>",
 			Status:      1,
 		},
+		{ID: 5, CategoryID: 1, Name: "Claude Phone Lite", Subtitle: "轻巧全能，日常刚刚好", Description: "轻量机身搭配长续航，适合日常沟通、拍照与移动办公。", MainImage: "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1598327105666-5b89351aff97"]`, DetailHTML: "<p>Claude Phone Lite 详细介绍内容...</p>", Status: 1},
+		{ID: 6, CategoryID: 6, Name: "Claude Phone Fold", Subtitle: "折叠大屏，效率展开", Description: "展开即平板体验，多任务、阅读和移动创作更从容。", MainImage: "https://images.unsplash.com/photo-1616410011236-7a42121dd981?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1616410011236-7a42121dd981"]`, DetailHTML: "<p>Claude Phone Fold 详细介绍内容...</p>", Status: 1},
+		{ID: 7, CategoryID: 7, Name: "Anthropic Book Air", Subtitle: "轻薄长续航，随行办公", Description: "高分屏与安静键盘，兼顾通勤、会议与轻创作。", MainImage: "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1496181133206-80ce9b88a853"]`, DetailHTML: "<p>Anthropic Book Air 详细介绍内容...</p>", Status: 1},
+		{ID: 8, CategoryID: 8, Name: "Anthropic Book Studio", Subtitle: "性能释放，游戏创作两不误", Description: "高性能显卡与大容量内存，为游戏和视频创作准备。", MainImage: "https://images.unsplash.com/photo-1603302576837-37561b2e2302?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1603302576837-37561b2e2302"]`, DetailHTML: "<p>Anthropic Book Studio 详细介绍内容...</p>", Status: 1},
+		{ID: 9, CategoryID: 3, Name: "Artifacts Watch", Subtitle: "腕上健康与通知中心", Description: "全天候健康监测，消息、运动和支付抬腕即达。", MainImage: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1523275335684-37898b6baf30"]`, DetailHTML: "<p>Artifacts Watch 详细介绍内容...</p>", Status: 1},
+		{ID: 10, CategoryID: 3, Name: "Artifacts Band", Subtitle: "轻量运动手环", Description: "轻便佩戴，记录运动、睡眠和日常健康趋势。", MainImage: "https://images.unsplash.com/photo-1575311373937-040b8e1fd5b6?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1575311373937-040b8e1fd5b6"]`, DetailHTML: "<p>Artifacts Band 详细介绍内容...</p>", Status: 1},
+		{ID: 11, CategoryID: 4, Name: "Spike Pad Mini", Subtitle: "小尺寸，大灵感", Description: "便携小平板，阅读、手写和轻办公都很顺手。", MainImage: "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1561154464-82e9adf32764"]`, DetailHTML: "<p>Spike Pad Mini 详细介绍内容...</p>", Status: 1},
+		{ID: 12, CategoryID: 4, Name: "Spike Pad Pro", Subtitle: "专业大屏创作板", Description: "大屏高刷与手写笔适配，面向设计、笔记和演示。", MainImage: "https://images.unsplash.com/photo-1542751110-97427bbecf20?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1542751110-97427bbecf20"]`, DetailHTML: "<p>Spike Pad Pro 详细介绍内容...</p>", Status: 1},
+		{ID: 13, CategoryID: 9, Name: "HomeHub Mini", Subtitle: "小巧智能家居中枢", Description: "语音控制灯光、空调和场景联动，适合卧室与书房。", MainImage: "https://images.unsplash.com/photo-1558002038-1055907df827?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1558002038-1055907df827"]`, DetailHTML: "<p>HomeHub Mini 详细介绍内容...</p>", Status: 1},
+		{ID: 14, CategoryID: 9, Name: "HomeHub Max", Subtitle: "大屏家庭控制中心", Description: "大屏中控与家庭影音入口，客厅场景一步到位。", MainImage: "https://images.unsplash.com/photo-1558089687-f282ffcbc126?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1558089687-f282ffcbc126"]`, DetailHTML: "<p>HomeHub Max 详细介绍内容...</p>", Status: 1},
+		{ID: 15, CategoryID: 10, Name: "Artifacts Keyboard", Subtitle: "安静机械手感", Description: "低噪键轴、稳定连接，适合长时间写作和编码。", MainImage: "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1587829741301-dc798b83add3"]`, DetailHTML: "<p>Artifacts Keyboard 详细介绍内容...</p>", Status: 1},
+		{ID: 16, CategoryID: 10, Name: "Artifacts Pencil", Subtitle: "低延迟手写笔", Description: "精准压感与低延迟，适配笔记、绘图和批注。", MainImage: "https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1583485088034-697b5bc54ccd"]`, DetailHTML: "<p>Artifacts Pencil 详细介绍内容...</p>", Status: 1},
+		{ID: 17, CategoryID: 10, Name: "Artifacts Charger", Subtitle: "多口快充桌面站", Description: "多设备同时快充，手机、平板和电脑一站搞定。", MainImage: "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80", Images: `["https://images.unsplash.com/photo-1583863788434-e58a36330cf0"]`, DetailHTML: "<p>Artifacts Charger 详细介绍内容...</p>", Status: 1},
 	}
 	for _, spu := range spus {
 		if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&spu).Error; err != nil {
@@ -315,6 +365,32 @@ func seedSkus() []Sku {
 		{ID: 8, SpuID: 3, Title: "ANC Pro Edition", Specs: `{"规格": "降噪旗舰版 / 珊瑚红"}`, Price: 149900, Stock: 45},
 		{ID: 9, SpuID: 4, Title: "WiFi (128GB)", Specs: `{"规格": "128GB / 经典灰"}`, Price: 459900, Stock: 30},
 		{ID: 10, SpuID: 4, Title: "Cellular + WiFi (256GB)", Specs: `{"规格": "256GB / 蜂窝版 / 沙丘金"}`, Price: 559900, Stock: 12},
+		{ID: 21, SpuID: 5, Title: "128GB", Specs: `{"规格": "128GB / 雾白"}`, Price: 299900, Stock: 100},
+		{ID: 22, SpuID: 5, Title: "256GB", Specs: `{"规格": "256GB / 星灰"}`, Price: 349900, Stock: 100},
+		{ID: 23, SpuID: 6, Title: "12G+512G", Specs: `{"规格": "12GB / 512GB / 黑曜"}`, Price: 899900, Stock: 100},
+		{ID: 24, SpuID: 6, Title: "16G+1T", Specs: `{"规格": "16GB / 1TB / 金砂"}`, Price: 1099900, Stock: 100},
+		{ID: 25, SpuID: 7, Title: "16G+512G", Specs: `{"规格": "16GB / 512GB / 银色"}`, Price: 799900, Stock: 100},
+		{ID: 26, SpuID: 7, Title: "24G+1T", Specs: `{"规格": "24GB / 1TB / 午夜色"}`, Price: 999900, Stock: 100},
+		{ID: 27, SpuID: 8, Title: "32G+1T", Specs: `{"规格": "32GB / 1TB / RTX Studio"}`, Price: 1499900, Stock: 100},
+		{ID: 28, SpuID: 8, Title: "64G+2T", Specs: `{"规格": "64GB / 2TB / RTX Max"}`, Price: 1999900, Stock: 100},
+		{ID: 29, SpuID: 9, Title: "41mm", Specs: `{"规格": "41mm / 星光色"}`, Price: 249900, Stock: 100},
+		{ID: 30, SpuID: 9, Title: "45mm", Specs: `{"规格": "45mm / 深空黑"}`, Price: 289900, Stock: 100},
+		{ID: 31, SpuID: 10, Title: "Standard", Specs: `{"规格": "标准版 / 云白"}`, Price: 39900, Stock: 100},
+		{ID: 32, SpuID: 10, Title: "NFC", Specs: `{"规格": "NFC版 / 石墨黑"}`, Price: 49900, Stock: 100},
+		{ID: 33, SpuID: 11, Title: "WiFi 64GB", Specs: `{"规格": "64GB / 薄荷绿"}`, Price: 259900, Stock: 100},
+		{ID: 34, SpuID: 11, Title: "WiFi 256GB", Specs: `{"规格": "256GB / 星灰"}`, Price: 339900, Stock: 100},
+		{ID: 35, SpuID: 12, Title: "11英寸 256GB", Specs: `{"规格": "11英寸 / 256GB / 银色"}`, Price: 599900, Stock: 100},
+		{ID: 36, SpuID: 12, Title: "13英寸 512GB", Specs: `{"规格": "13英寸 / 512GB / 深空灰"}`, Price: 799900, Stock: 100},
+		{ID: 37, SpuID: 13, Title: "Mini", Specs: `{"规格": "语音版 / 白色"}`, Price: 29900, Stock: 100},
+		{ID: 38, SpuID: 13, Title: "Mini Pro", Specs: `{"规格": "红外版 / 黑色"}`, Price: 39900, Stock: 100},
+		{ID: 39, SpuID: 14, Title: "8英寸", Specs: `{"规格": "8英寸屏 / 白色"}`, Price: 99900, Stock: 100},
+		{ID: 40, SpuID: 14, Title: "10英寸", Specs: `{"规格": "10英寸屏 / 灰色"}`, Price: 129900, Stock: 100},
+		{ID: 41, SpuID: 15, Title: "87键", Specs: `{"规格": "87键 / 茶轴 / 白色"}`, Price: 79900, Stock: 100},
+		{ID: 42, SpuID: 15, Title: "108键", Specs: `{"规格": "108键 / 红轴 / 黑色"}`, Price: 89900, Stock: 100},
+		{ID: 43, SpuID: 16, Title: "Standard", Specs: `{"规格": "标准版 / 白色"}`, Price: 69900, Stock: 100},
+		{ID: 44, SpuID: 16, Title: "Pro", Specs: `{"规格": "专业版 / 磁吸充电"}`, Price: 89900, Stock: 100},
+		{ID: 45, SpuID: 17, Title: "65W", Specs: `{"规格": "65W / 双口"}`, Price: 19900, Stock: 100},
+		{ID: 46, SpuID: 17, Title: "140W", Specs: `{"规格": "140W / 三口"}`, Price: 39900, Stock: 100},
 	}
 }
 

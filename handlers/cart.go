@@ -3,11 +3,14 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"GoShop/core"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type CartSaveReq struct {
@@ -134,30 +137,22 @@ func AddOrUpdateCart(c *gin.Context) {
 		return
 	}
 
-	var cartItem models.CartItem
-	err := core.DB.Where("user_id = ? AND sku_id = ?", userID, req.SkuID).First(&cartItem).Error
-	if err == nil {
-		// 已存在则覆盖更新数量
-		cartItem.Quantity = req.Quantity
-		if cartItem.Quantity < 1 {
-			cartItem.Quantity = 1
-		}
-		core.DB.Save(&cartItem)
-	} else {
-		// 不存在则创建
-		newQty := req.Quantity
-		if newQty < 1 {
-			newQty = 1
-		}
-		cartItem = models.CartItem{
-			UserID:   userID,
-			SkuID:    req.SkuID,
-			Quantity: newQty,
-		}
-		if err := core.DB.Create(&cartItem).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "加入购物车失败: " + err.Error()})
-			return
-		}
+	newQty := req.Quantity
+	if newQty < 1 {
+		newQty = 1
+	}
+
+	cartItem := models.CartItem{
+		UserID:   userID,
+		SkuID:    req.SkuID,
+		Quantity: newQty,
+	}
+	if err := core.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "sku_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"quantity", "updated_at"}),
+	}).Create(&cartItem).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "加入购物车失败: " + err.Error()})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "云端购物车更新成功"})
@@ -229,23 +224,33 @@ func SyncCart(c *gin.Context) {
 	}
 
 	tx := core.DB.Begin()
+	if tx.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + tx.Error.Error()})
+		return
+	}
+
 	for _, item := range req.Items {
-		var cartItem models.CartItem
-		err := tx.Where("user_id = ? AND sku_id = ?", userID, item.SkuID).First(&cartItem).Error
-		if err == nil {
-			// 若存在，合并累加数量
-			cartItem.Quantity += item.Quantity
-			tx.Save(&cartItem)
-		} else {
-			// 若不存在，新建
-			tx.Create(&models.CartItem{
-				UserID:   userID,
-				SkuID:    item.SkuID,
-				Quantity: item.Quantity,
-			})
+		if err := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "user_id"}, {Name: "sku_id"}},
+			DoUpdates: clause.Assignments(map[string]interface{}{
+				"quantity":   gorm.Expr("cart_items.quantity + ?", item.Quantity),
+				"updated_at": time.Now(),
+			}),
+		}).Create(&models.CartItem{
+			UserID:   userID,
+			SkuID:    item.SkuID,
+			Quantity: item.Quantity,
+		}).Error; err != nil {
+			tx.Rollback()
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + err.Error()})
+			return
 		}
 	}
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "云端同步合并完成"})
 }

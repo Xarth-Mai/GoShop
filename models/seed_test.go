@@ -30,7 +30,7 @@ func TestSeedProductCatalogDoesNotRequireUserTables(t *testing.T) {
 	db.Model(&Category{}).Count(&categoryCount)
 	db.Model(&Spu{}).Count(&spuCount)
 	db.Model(&Sku{}).Count(&skuCount)
-	if categoryCount != 8 || spuCount != 4 || skuCount != 10 {
+	if categoryCount != 10 || spuCount != 17 || skuCount != 36 {
 		t.Fatalf("unexpected catalog counts categories=%d spus=%d skus=%d", categoryCount, spuCount, skuCount)
 	}
 }
@@ -74,7 +74,50 @@ func TestSeedInventoryDoesNotRequireSkuTable(t *testing.T) {
 
 	var inventoryCount int64
 	db.Model(&SkuInventory{}).Count(&inventoryCount)
-	if inventoryCount != 10 {
-		t.Fatalf("expected 10 inventory rows, got %d", inventoryCount)
+	if inventoryCount != 36 {
+		t.Fatalf("expected 36 inventory rows, got %d", inventoryCount)
+	}
+}
+
+func TestCleanupDuplicateCartItemsKeepsNewestWithMaxQuantity(t *testing.T) {
+	db := openSeedTestDB(t)
+	if err := db.Exec(`
+		CREATE TABLE cart_items (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL,
+			sku_id INTEGER NOT NULL,
+			quantity INTEGER NOT NULL,
+			created_at DATETIME,
+			updated_at DATETIME
+		)
+	`).Error; err != nil {
+		t.Fatalf("create cart_items: %v", err)
+	}
+	if err := db.Exec(`
+		INSERT INTO cart_items (user_id, sku_id, quantity) VALUES
+		(1, 2, 3),
+		(1, 2, 9),
+		(1, 2, 4),
+		(1, 3, 5)
+	`).Error; err != nil {
+		t.Fatalf("insert cart_items: %v", err)
+	}
+
+	if err := CleanupDuplicateCartItems(db); err != nil {
+		t.Fatalf("cleanup duplicate cart items: %v", err)
+	}
+
+	var items []CartItem
+	if err := db.Order("sku_id").Find(&items).Error; err != nil {
+		t.Fatalf("find cart_items: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 cart rows, got %d", len(items))
+	}
+	if items[0].ID != 3 || items[0].Quantity != 9 {
+		t.Fatalf("duplicate cleanup kept %+v, want id=3 quantity=9", items[0])
+	}
+	if items[1].SkuID != 3 || items[1].Quantity != 5 {
+		t.Fatalf("unexpected untouched row: %+v", items[1])
 	}
 }

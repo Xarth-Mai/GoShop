@@ -57,6 +57,12 @@ func InitDB(serviceName string) error {
 	migrateModels := migrationModelsForService(serviceName)
 
 	if len(migrateModels) > 0 {
+		switch serviceName {
+		case "", "goshop-cart-service":
+			if err = models.CleanupDuplicateCartItems(DB); err != nil {
+				return err
+			}
+		}
 		if err = DB.AutoMigrate(migrateModels...); err != nil {
 			return err
 		}
