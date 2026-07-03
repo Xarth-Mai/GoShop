@@ -59,7 +59,7 @@ You are working in `/home/lzzz/MyProjects/GoShop`. Validate that public API docs
 
 Tasks:
 
-1. Regenerate Swagger with `GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json`.
+1. Regenerate Swagger with `GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm docs/docs.go docs/swagger.json`.
 2. Confirm `docs/swagger.yaml` contains all public routes and no `/api/internal/*` routes.
 3. Compare `docs/microservices.md`, `README.md`, and `deploy/Caddyfile.microservices` for route drift.
 4. Check that docs do not refer to Redis Stream as the current event bus; current event bus is NATS JetStream.

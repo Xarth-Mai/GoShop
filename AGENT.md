@@ -4,16 +4,14 @@
 
 ## 项目概览
 
-GoShop 是一个 Go + Gin 的电商后端项目，支持两种运行形态：
+GoShop 是一个 Go + Gin 的电商后端项目，当前按多进程微服务形态运行：
 
-- 默认单体运行时：`main.go` 启动完整后端、静态前端托管和后台 worker，默认监听 `:3233`。
-- 多进程微服务过渡运行时：`cmd/goshop-*-service` 下的服务分别监听 `8101` 到 `8109`，通过 `deploy/Caddyfile.microservices` 统一网关转发。
+- `cmd/goshop-*-service` 下的服务分别监听 `8101` 到 `8109`，通过 `deploy/Caddyfile.microservices` 统一网关转发。
 
 核心基础设施包括 PostgreSQL、Valkey/Redis、NATS JetStream、GORM、Swagger，以及 `web` 下的 Vue 3 前端。
 
 ## 目录速览
 
-- `main.go`：单体运行时入口。
 - `cmd/`：各微服务进程入口及对应测试。
 - `internal/`：领域服务实现，优先在这里放业务逻辑。
 - `handlers/`：Gin 路由、HTTP handler、服务注册和订阅入口。
@@ -32,10 +30,12 @@ GoShop 是一个 Go + Gin 的电商后端项目，支持两种运行形态：
 GOCACHE=/tmp/goshop-go-build go test ./...
 ```
 
-单体启动：
+微服务启动：
 
 ```bash
-GOSHOP_CONFIG=config.yaml go run main.go
+./deploy/build.sh
+./deploy/smoke_run.sh start
+./deploy/smoke_run.sh check
 ```
 
 前端安装依赖：
@@ -70,20 +70,20 @@ bun run build
 Swagger 重新生成并清理冗余运行时代码：
 
 ```bash
-GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm -f docs/docs.go docs/swagger.json
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm -f docs/docs.go docs/swagger.json
 ```
 
 ## 修改原则
 
-- 优先保持现有架构：不要把微服务过渡形态改成另一套框架，也不要绕过 `internal/` 中已有领域服务。
+- 优先保持现有架构：不要把微服务形态改成另一套框架，也不要绕过 `internal/` 中已有领域服务。
 - HTTP handler 应尽量薄，业务规则放在对应 `internal/<domain>` 服务中。
 - 涉及跨服务调用时，检查 `core.CallInternalService` 和 `handlers/internal_handlers.go`，保留本地 fallback 和幂等语义。
 - 涉及订单、支付、售后、库存时，同时考虑数据库事务、Valkey 库存、Outbox/Inbox 和 NATS JetStream 的一致性。
-- 涉及路由、中间件或停机时，同时检查单体入口 `main.go`、微服务入口 `internal/app/runtime.go`、`handlers/register.go`、`handlers/service_routes.go` 和 `deploy/Caddyfile.microservices`。
+- 涉及路由、中间件或停机时，同时检查微服务入口 `internal/app/runtime.go`、`handlers/register.go`、`handlers/service_routes.go` 和 `deploy/Caddyfile.microservices`。
 - 修改公开 API 时，同步检查 Swagger、`README.md`、`docs/microservices.md` 和 Caddy 路由。
 - 不要把 `/api/internal/*` 作为公开 API 暴露到 Swagger。
 - 不要提交本地敏感配置；`config.yaml` 是本地运行配置，示例配置应写入 `config.example.yaml`。
-- 不要随意删除 `web/dist`，单体运行时依赖它托管前端静态资源。
+- 不要随意删除 `web/dist`，Caddy 网关依赖它托管前端静态资源。
 
 ## 测试与验证建议
 
@@ -109,7 +109,7 @@ bun run build
 新增或修改公开路由后，还要重新生成 Swagger，并确认 `docs/swagger.yaml` 不包含 `/api/internal/*`。
 
 ```bash
-GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm -f docs/docs.go docs/swagger.json
+GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm -f docs/docs.go docs/swagger.json
 ```
 
 更多微服务冒烟和契约测试提示见 `docs/agent_test_prompts.md`。

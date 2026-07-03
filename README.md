@@ -81,6 +81,7 @@ bash scripts/bootstrap_local_env.sh
 ```
 
 如果你的本地环境没有 Docker 或希望手动运行底层组件，请确保安装并启动以下服务：
+
 * Go 1.20 或更高版本
 * PostgreSQL (默认端口: 5432, 库名: goshop, 用户密码: postgres/postgres)
 * Valkey 或 Redis 7.0+ (默认端口: 6379)
@@ -93,7 +94,7 @@ bash scripts/bootstrap_local_env.sh
 
 ### 3. 运行服务
 
-由于本项目已实现**单端口统一托管模式**，启动服务前需要先将前端项目编译打包至 `web/dist`（Gin 会自动静态托管该目录）：
+由于本项目已实现**多进程微服务运行模式**，启动服务前需要先将前端项目编译打包至 `web/dist`（Caddy 网关会托管该目录）：
 
 1. **构建前端静态资源**（请确保已安装 `bun`）：
 
@@ -104,21 +105,20 @@ bash scripts/bootstrap_local_env.sh
    cd ..
    ```
 
-2. **启动 Go 后端单体服务**：
+2. **构建并启动 Go 微服务**：
 
    ```bash
-   go mod tidy
-   go run main.go
+   ./deploy/build.sh
+   ./deploy/smoke_run.sh start
+   ./deploy/smoke_run.sh check
    ```
 
-启动成功后，终端将输出：`GoShop 服务已启动，监听端口 :3233 ...`。
+启动成功后，直接打开浏览器访问网关地址，即可访问完整的 API 与前端控制台：
+👉 **[http://localhost:8080](http://localhost:8080)**
 
-直接打开浏览器访问以下地址，即可同时访问完整的 API 与前端控制台：
-👉 **[http://localhost:3233](https://shop.lzzz.ink)**
+### 4. 微服务运行形态
 
-### 4. 微服务过渡形态
-
-为了平滑演进并降低单体拆分风险，本项目提供了一种单仓库、多进程的微服务过渡运行形态。
+本项目提供了一种单仓库、多进程的微服务运行形态。
 
 #### 核心运行特征
 
@@ -197,7 +197,7 @@ bash scripts/bootstrap_local_env.sh
 开发阶段如果更新了接口，可使用以下命令重新生成静态文档：
 
 ```bash
-go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g main.go -o docs && rm docs/docs.go docs/swagger.json
+go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm docs/docs.go docs/swagger.json
 ```
 
 ## ✅ 验证与后续测试交接
@@ -230,7 +230,6 @@ cd web && bun run build
 ├── models/         # 数据模型层 (GORM 结构体，SPU 与 SKU 关系映射)
 ├── web/            # Vue 3 前端项目
 ├── docs/           # Swagger 自动生成的接口说明文档文件
-├── init.sql        # 数据库快速初始化脚本
-└── main.go         # 单体入口
+└── init.sql        # 数据库快速初始化脚本
 
 ```
