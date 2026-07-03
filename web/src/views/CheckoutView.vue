@@ -24,7 +24,7 @@ const selectedCoupon = ref<any | null>(null)
 const pricePreview = ref<any | null>(null)
 const previewLoading = ref(false)
 
-const loading = ref(false)
+const isSubmitting = ref(false)
 const orderCompleted = ref(false)
 
 // Dialogs Control
@@ -251,6 +251,7 @@ const openNewAddress = () => {
 
 // Create order, then continue in the order detail/cashier view.
 const handlePay = async () => {
+  if (isSubmitting.value) return
   if (!selectedAddress.value) {
     toast.show('请添加并选择收货地址', 'warning')
     return
@@ -260,7 +261,7 @@ const handlePay = async () => {
     return
   }
 
-  loading.value = true
+  isSubmitting.value = true
 
   try {
     // 1. Create order
@@ -277,7 +278,6 @@ const handlePay = async () => {
     const orderData = await orderRes.json()
     if (!orderRes.ok || orderData.status !== 'success') {
       toast.show(orderData.message || '创建订单失败', 'error')
-      loading.value = false
       return
     }
 
@@ -290,7 +290,7 @@ const handlePay = async () => {
   } catch (err) {
     toast.show('网络交互失败，请确认后端运行状态', 'error')
   } finally {
-    loading.value = false
+    isSubmitting.value = false
   }
 }
 
@@ -417,8 +417,8 @@ watch(
             </div>
           </div>
 
-          <Button @click="handlePay" :loading="loading || previewLoading" variant="primary" class="pay-btn" :disabled="!pricePreview">
-            提交订单 (¥{{ (payableAmount / 100).toFixed(2) }})
+          <Button @click="handlePay" :loading="isSubmitting || previewLoading" variant="primary" class="pay-btn" :disabled="!pricePreview || isSubmitting">
+            {{ isSubmitting ? '正在提交订单...' : `提交订单 (¥${(payableAmount / 100).toFixed(2)})` }}
           </Button>
         </Card>
       </div>

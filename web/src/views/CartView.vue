@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '../stores/cart'
 import { useAuthStore } from '../stores/auth'
@@ -23,6 +23,7 @@ const selectedItemsCount = computed(() => {
 })
 
 const selectedTotalPrice = computed(() => cartStore.selectedTotalPrice)
+const deletingSkuId = ref<number | null>(null)
 
 // Checkbox select all/none computed helper
 const isAllSelected = computed({
@@ -40,8 +41,14 @@ const updateQuantity = (skuId: number, qty: number) => {
   cartStore.updateQuantity(skuId, qty)
 }
 
-const removeItem = (skuId: number) => {
-  cartStore.removeFromCart(skuId)
+const removeItem = async (skuId: number) => {
+  if (deletingSkuId.value !== null) return
+  deletingSkuId.value = skuId
+  try {
+    await cartStore.removeFromCart(skuId)
+  } finally {
+    deletingSkuId.value = null
+  }
 }
 
 const handleCheckout = () => {
@@ -91,7 +98,9 @@ onMounted(() => {
             <div class="item-details">
               <h3 class="item-title" @click="router.push(`/product/${item.spuId}`)">{{ item.spuName }}</h3>
               <p class="item-sku-name">{{ item.skuName }}</p>
-              <button @click="removeItem(item.skuId)" class="remove-btn">删除</button>
+              <button @click="removeItem(item.skuId)" class="remove-btn" :disabled="deletingSkuId !== null">
+                {{ deletingSkuId === item.skuId ? '删除中...' : '删除' }}
+              </button>
             </div>
             <div class="item-price-quantity">
               <span class="item-price">¥{{ (item.price / 100).toFixed(2) }}</span>
