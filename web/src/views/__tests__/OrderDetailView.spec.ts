@@ -229,4 +229,78 @@ describe('OrderDetailView.vue', () => {
     await payBtn!.trigger('click')
     expect(vi.mocked(signedFetch).mock.calls.filter(([url]) => String(url) === '/api/pay').length).toBe(1)
   })
+
+  it('renders "查看评价" button when product is reviewed and shows read-only review modal', async () => {
+    const mockDetailReviewed = {
+      order: {
+        id: 'order_det_001',
+        status: 50, // 已完成
+        payExpireAt: null,
+        receiverName: '张三',
+        receiverPhone: '13800000000',
+        receiverAddr: '北京朝阳区',
+        goodsOriginAmount: 20000,
+        goodsDiscountAmount: 0,
+        shippingFee: 0,
+        taxFee: 0,
+        totalAmount: 20000,
+        items: [
+          {
+            id: 10,
+            skuId: 5001,
+            price: 20000,
+            quantity: 1,
+            originAmount: 20000,
+            itemDiscountAmount: 0,
+            sku: { title: '已评价商品', specs: JSON.stringify({ 规格: '默认' }) }
+          }
+        ]
+      },
+      paymentOrder: null,
+      stateLogs: [],
+      afterSales: [],
+      refundOrders: [],
+      reservations: [],
+      reviews: [
+        {
+          id: 99,
+          skuId: 5001,
+          rating: 4,
+          comment: '这件商品非常好！'
+        }
+      ]
+    }
+
+    vi.mocked(signedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(mockDetailReviewed)
+    } as any)
+
+    const wrapper = mount(OrderDetailView)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    // 检查按钮文本是否为 "查看评价"
+    const reviewBtn = wrapper.findAll('.review-btn').find(btn => btn.text().includes('查看评价'))
+    expect(reviewBtn).toBeDefined()
+
+    // 点击 "查看评价"
+    await reviewBtn!.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    // 检查弹窗标题
+    expect(wrapper.text()).toContain('查看商品评价')
+
+    // 检查输入字段是否处于禁用状态
+    const select = wrapper.find('.review-field select')
+    expect(select.attributes('disabled')).toBeDefined()
+
+    const textarea = wrapper.find('.review-field textarea')
+    expect(textarea.attributes('disabled')).toBeDefined()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('这件商品非常好！')
+
+    // 检查没有 "提交评价" 按钮，但有 "关闭" 按钮
+    expect(wrapper.text()).toContain('关闭')
+    expect(wrapper.text()).not.toContain('提交评价')
+  })
 })

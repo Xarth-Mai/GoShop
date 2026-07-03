@@ -31,6 +31,7 @@ type Detail struct {
 	AfterSales   []models.AfterSaleOrder       `json:"afterSales"`
 	RefundOrders []models.RefundOrder          `json:"refundOrders"`
 	Reservations []models.InventoryReservation `json:"reservations"`
+	Reviews      []models.ProductReview        `json:"reviews"`
 }
 
 type Service struct {
@@ -251,6 +252,11 @@ func (s Service) GetOrderDetail(userID uint, orderID string) (Detail, error) {
 	var reservations []models.InventoryReservation
 	if err := core.CallInternalService(s.DB, 8103, "GET", fmt.Sprintf("/api/internal/inventory/reservations/%s", orderID), nil, &reservations); err == nil {
 		detail.Reservations = reservations
+	}
+
+	var reviews []models.ProductReview
+	if err := s.DB.Where("user_id = ? AND order_id = ?", userID, orderID).Find(&reviews).Error; err == nil {
+		detail.Reviews = reviews
 	}
 
 	return detail, nil

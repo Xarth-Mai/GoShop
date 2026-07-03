@@ -164,6 +164,7 @@ const showRefundDialog = ref(false)
 const refundReason = ref('商品不想要了/买错了')
 const refundProof = ref('https://images.unsplash.com/photo-1557200134-90327ee9fafa?auto=format&fit=crop&w=150&q=80')
 const showReviewDialog = ref(false)
+const isViewingReview = ref(false)
 const reviewForm = ref({
   skuId: 0,
   skuTitle: '',
@@ -172,13 +173,30 @@ const reviewForm = ref({
   images: '[]'
 })
 
+const getItemReview = (skuId: number) => {
+  return detail.value?.reviews?.find((r: any) => r.skuId === skuId)
+}
+
 const openReviewModal = (item: any) => {
-  reviewForm.value = {
-    skuId: item.skuId,
-    skuTitle: item.spuName ? `${item.spuName} - ${item.skuTitle || item.sku?.title || `SKU ${item.skuId}`}` : item.skuTitle || item.sku?.title || `SKU ${item.skuId}`,
-    rating: 5,
-    comment: '',
-    images: '[]'
+  const existingReview = getItemReview(item.skuId)
+  if (existingReview) {
+    reviewForm.value = {
+      skuId: item.skuId,
+      skuTitle: item.spuName ? `${item.spuName} - ${item.skuTitle || item.sku?.title || `SKU ${item.skuId}`}` : item.skuTitle || item.sku?.title || `SKU ${item.skuId}`,
+      rating: existingReview.rating,
+      comment: existingReview.comment,
+      images: existingReview.images || '[]'
+    }
+    isViewingReview.value = true
+  } else {
+    reviewForm.value = {
+      skuId: item.skuId,
+      skuTitle: item.spuName ? `${item.spuName} - ${item.skuTitle || item.sku?.title || `SKU ${item.skuId}`}` : item.skuTitle || item.sku?.title || `SKU ${item.skuId}`,
+      rating: 5,
+      comment: '',
+      images: '[]'
+    }
+    isViewingReview.value = false
   }
   showReviewDialog.value = true
 }
@@ -347,7 +365,7 @@ onUnmounted(() => {
                 <div class="muted-label">数量 {{ item.quantity }}</div>
               </div>
               <div style="display: flex; align-items: center; gap: 15px;">
-                <button v-if="order.status === 50" @click="openReviewModal(item)" class="review-btn" style="background: #e67e22; color: white; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 13px;">评价</button>
+                <button v-if="order.status === 50" @click="openReviewModal(item)" class="review-btn" :style="getItemReview(item.skuId) ? 'background: #2ecc71; color: white; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 13px;' : 'background: #e67e22; color: white; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 13px;'">{{ getItemReview(item.skuId) ? '查看评价' : '评价' }}</button>
                 <div class="item-money">
                   <span>{{ money(item.originAmount || item.price * item.quantity) }}</span>
                   <span v-if="item.itemDiscountAmount > 0" class="discount">-{{ money(item.itemDiscountAmount) }}</span>
@@ -413,12 +431,12 @@ onUnmounted(() => {
     <!-- 商品评价弹窗 -->
     <div v-if="showReviewDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
       <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
-        <h3 class="review-dialog-title">发表商品评价</h3>
+        <h3 class="review-dialog-title">{{ isViewingReview ? '查看商品评价' : '发表商品评价' }}</h3>
         <p class="review-sku-title">评价商品：{{ reviewForm.skuTitle }}</p>
         
         <div class="review-field">
           <label class="review-label">评分 (1-5 星)</label>
-          <select v-model="reviewForm.rating" class="review-input">
+          <select v-model="reviewForm.rating" class="review-input" :disabled="isViewingReview">
             <option :value="5">★★★★★ 5 星 (非常好)</option>
             <option :value="4">★★★★☆ 4 星 (好)</option>
             <option :value="3">★★★☆☆ 3 星 (一般)</option>
@@ -429,12 +447,12 @@ onUnmounted(() => {
 
         <div class="review-field">
           <label class="review-label">评价内容</label>
-          <textarea v-model="reviewForm.comment" rows="4" class="review-input review-textarea" placeholder="分享您的使用体验..."></textarea>
+          <textarea v-model="reviewForm.comment" rows="4" class="review-input review-textarea" :placeholder="isViewingReview ? '' : '分享您的使用体验...'" :disabled="isViewingReview"></textarea>
         </div>
 
         <div class="review-actions">
-          <button @click="showReviewDialog = false" :disabled="isSubmittingReview" class="review-button review-button-muted">取消</button>
-          <button @click="submitReview" :disabled="isSubmittingReview" class="review-button review-button-primary">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</button>
+          <button @click="showReviewDialog = false" :disabled="isSubmittingReview" class="review-button review-button-muted">{{ isViewingReview ? '关闭' : '取消' }}</button>
+          <button v-if="!isViewingReview" @click="submitReview" :disabled="isSubmittingReview" class="review-button review-button-primary">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</button>
         </div>
       </div>
     </div>
