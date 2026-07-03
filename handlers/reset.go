@@ -16,7 +16,9 @@ func Reset(c *gin.Context) {
 
 	// 重置 Redis 缓存
 	if core.RedisClient != nil {
-		core.RedisClient.Set(ctx, "seckill:stock:1", 87, 0)
+		for _, skuID := range seckillSkuIDs {
+			core.RedisClient.Set(ctx, seckillStockKey(skuID), 87, 0)
+		}
 		core.RedisClient.Del(ctx, "seckill:delay_queue")
 		core.RedisClient.Del(ctx, "seckill:delay_queue:processing")
 		core.RedisClient.Del(ctx, "delay:order_payment_timeout")

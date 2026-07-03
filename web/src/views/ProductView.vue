@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '../stores/cart'
 import { useAuthStore } from '../stores/auth'
@@ -49,17 +49,21 @@ const messageType = ref<'success' | 'error' | ''>('')
 // Coupons state
 const coupons = ref<any[]>([])
 const claimedCouponIDs = ref<number[]>([])
+const couponStateReady = ref(false)
+const claimingCouponId = ref<number | null>(null)
 
 // Seckill-specific state
 const backendStock = ref<number | null>(null)
 const isSeckilling = ref(false)
+let stockTimer: ReturnType<typeof setInterval> | null = null
+const isSeckillProduct = computed(() => product.value?.categoryId === 1)
 
 const getProduct = async () => {
   const cached = (window as any).productCache?.[props.id]
   if (cached) {
     product.value = cached
     selectedSku.value = cached.skus?.[0] || null
-    if (product.value?.id === 1) {
+    if (isSeckillProduct.value) {
       fetchStock()
     }
     return
@@ -73,7 +77,7 @@ const getProduct = async () => {
       product.value = data
       selectedSku.value = data.skus?.[0] || null
       
-      if (product.value?.id === 1) {
+      if (isSeckillProduct.value) {
         fetchStock()
       }
     }
@@ -132,7 +136,9 @@ const claimCoupon = async (couponId: number) => {
     showMessage('您已经领取过此优惠券！', 'success')
     return
   }
+  if (claimingCouponId.value !== null) return
 
+  claimingCouponId.value = couponId
   try {
     const res = await signedFetch('/api/user-coupons/receive', {
       method: 'POST',
@@ -147,6 +153,8 @@ const claimCoupon = async (couponId: number) => {
     }
   } catch (err) {
     showMessage('领取请求异常，请检查服务状态', 'error')
+  } finally {
+    claimingCouponId.value = null
   }
 }
 
@@ -171,14 +179,12 @@ const showMessage = (msg: string, type: 'success' | 'error') => {
 }
 
 const fetchStock = async () => {
-  if (product.value?.id !== 1) return
+  if (!isSeckillProduct.value) return
   try {
     const res = await signedFetch('/api/metrics')
     if (res.ok) {
       const data = await res.json()
       backendStock.value = data.metrics.seckillStock
-      const sku1 = product.value.skus.find(s => s.id === 1)
-      if (sku1) sku1.stock = data.metrics.seckillStock
     }
   } catch (err) {
     console.error('获取秒杀库存失败:', err)
@@ -202,35 +208,47 @@ const fetchProductReviews = async () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   fetchCategories()
-  getProduct()
-  fetchCoupons()
-  fetchUserCoupons()
+  await getProduct()
+  Promise.all([fetchCoupons(), fetchUserCoupons()]).finally(() => {
+    couponStateReady.value = true
+  })
   fetchProductReviews()
   
-  const idNum = parseInt(props.id)
-  if (idNum === 1) {
-    const timer = setInterval(fetchStock, 3000)
-    return () => clearInterval(timer)
+  if (isSeckillProduct.value) {
+    stockTimer = setInterval(fetchStock, 3000)
+  }
+})
+
+onUnmounted(() => {
+  if (stockTimer) {
+    clearInterval(stockTimer)
   }
 })
 
 // Cloud synced cart add function
-const handleAddToCart = async () => {
-  if (!product.value || !selectedSku.value) return
-  
-  // Local Pinia update
-  cartStore.addToCart({
-    skuId: selectedSku.value.id,
-    spuId: product.value.id,
-    spuName: product.value.name,
-    skuName: selectedSku.value.title,
-    price: selectedSku.value.price,
-    image: product.value.mainImage
-  }, quantity.value)
+const isAddingToCart = ref(false)
 
-  showMessage(authStore.isLoggedIn ? '商品已成功加入云端购物车！' : '商品已成功加入本地购物车！', 'success')
+const handleAddToCart = async () => {
+  if (!product.value || !selectedSku.value || isAddingToCart.value) return
+  isAddingToCart.value = true
+  
+  try {
+    // Local Pinia update
+    await cartStore.addToCart({
+      skuId: selectedSku.value.id,
+      spuId: product.value.id,
+      spuName: product.value.name,
+      skuName: selectedSku.value.title,
+      price: selectedSku.value.price,
+      image: product.value.mainImage
+    }, quantity.value)
+
+    showMessage(authStore.isLoggedIn ? '商品已成功加入云端购物车！' : '商品已成功加入本地购物车！', 'success')
+  } finally {
+    isAddingToCart.value = false
+  }
 }
 
 const handleSeckillPurchase = async () => {
@@ -238,6 +256,7 @@ const handleSeckillPurchase = async () => {
     router.push({ name: 'Login', query: { redirect: router.currentRoute.value.fullPath } })
     return
   }
+  if (!selectedSku.value) return
 
   isSeckilling.value = true
   try {
@@ -245,7 +264,8 @@ const handleSeckillPurchase = async () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
-      }
+      },
+      body: JSON.stringify({ skuId: selectedSku.value.id })
     })
     const data = await res.json()
     if (res.ok && data.status === 'success') {
@@ -298,7 +318,7 @@ const handleStandardPurchase = () => {
       <!-- Product Meta -->
       <div class="product-meta">
         <div class="meta-header">
-          <Badge variant="coral" v-if="product.id === 1">秒杀特惠</Badge>
+          <Badge variant="coral" v-if="product.categoryId === 1">秒杀特惠</Badge>
           <span class="category-name">{{ categoryName }}</span>
         </div>
 
@@ -317,11 +337,12 @@ const handleStandardPurchase = () => {
             <span
               v-for="cp in coupons"
               :key="cp.id"
-              :class="['coupon-badge-item', { claimed: isClaimed(cp.id) }]"
-              @click="claimCoupon(cp.id)"
+              :class="['coupon-badge-item', { claimed: isClaimed(cp.id) || !couponStateReady }]"
+              @click="couponStateReady && claimCoupon(cp.id)"
             >
               {{ cp.name }}
-              <span class="badge-status">{{ isClaimed(cp.id) ? '已领' : '领券' }}</span>
+              <span class="badge-status" v-if="!couponStateReady">加载中</span>
+              <span class="badge-status" v-else>{{ isClaimed(cp.id) ? '已领' : '领券' }}</span>
             </span>
           </div>
         </div>
@@ -346,7 +367,7 @@ const handleStandardPurchase = () => {
         </div>
 
         <!-- Quantity Selection -->
-        <div class="qty-selection" v-if="product.id !== 1">
+        <div class="qty-selection" v-if="product.categoryId !== 1">
           <h4 class="selection-title">数量</h4>
           <div class="qty-control">
             <button @click="quantity = Math.max(1, quantity - 1)" class="qty-btn" :disabled="quantity <= 1">-</button>
@@ -358,7 +379,7 @@ const handleStandardPurchase = () => {
         <!-- Stock Indicator -->
         <div class="stock-info">
           <span class="stock-label">库存状态：</span>
-          <span v-if="product.id === 1" class="stock-value highlight">
+          <span v-if="product.categoryId === 1" class="stock-value highlight">
             Valkey 缓存余量: {{ backendStock !== null ? backendStock : '获取中...' }} 件
           </span>
           <span v-else class="stock-value">
@@ -373,8 +394,8 @@ const handleStandardPurchase = () => {
 
         <!-- CTA Buttons -->
         <div class="action-buttons">
-          <!-- If SPU is Claude Phone (ID 1), trigger high-concurrency Seckill flow -->
-          <template v-if="product.id === 1">
+          <!-- If product is in seckill phone category, trigger high-concurrency Seckill flow -->
+          <template v-if="product.categoryId === 1">
             <Button
               @click="handleSeckillPurchase"
               :loading="isSeckilling"
@@ -387,7 +408,13 @@ const handleStandardPurchase = () => {
           </template>
 
           <template v-else>
-            <Button @click="handleAddToCart" variant="secondary" class="cart-cta">
+            <Button
+              @click="handleAddToCart"
+              variant="secondary"
+              class="cart-cta"
+              :disabled="isAddingToCart"
+              :loading="isAddingToCart"
+            >
               加入购物车
             </Button>
             <Button @click="handleStandardPurchase" variant="primary" class="buy-cta">

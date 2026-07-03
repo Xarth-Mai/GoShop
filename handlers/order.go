@@ -222,8 +222,8 @@ func CreateOrder(c *gin.Context) {
 // @Tags order
 // @Accept json
 // @Produce json
-// @Param body body checkout.PreviewRequest true "试算参数"
-// @Success 200 {object} checkout.Preview
+// @Param body body map[string]interface{} true "试算参数"
+// @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]interface{}
 // @Router /api/checkout/preview [post]
 func PreviewCheckout(c *gin.Context) {
@@ -431,6 +431,9 @@ func GetOrders(c *gin.Context) {
 		return
 	}
 	ordersvc.EnrichOrdersItemSKUs(core.ReplicaDB, orders)
+	for i := range orders {
+		enrichOrderProductSummaries(orders[i].Items)
+	}
 
 	c.JSON(http.StatusOK, orders)
 }
@@ -440,7 +443,7 @@ func GetOrders(c *gin.Context) {
 // @Tags order
 // @Produce json
 // @Param id path string true "订单 ID"
-// @Success 200 {object} ordersvc.Detail
+// @Success 200 {object} map[string]interface{}
 // @Router /api/orders/{id} [get]
 func GetOrderDetail(c *gin.Context) {
 	userIDVal, exists := c.Get("userId")
@@ -465,8 +468,20 @@ func GetOrderDetail(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询订单详情失败: " + err.Error()})
 		return
 	}
+	enrichOrderProductSummaries(detail.Order.Items)
 
 	c.JSON(http.StatusOK, detail)
+}
+
+func enrichOrderProductSummaries(items []models.OrderItem) {
+	for i := range items {
+		summary, err := fetchCartProductSummary(items[i].SkuID)
+		if err != nil {
+			continue
+		}
+		items[i].SpuName = summary.SpuName
+		items[i].MainImage = summary.Image
+	}
 }
 
 // ApplyRefund 发起订单退款申请
@@ -558,8 +573,8 @@ func AuditRefund(c *gin.Context) {
 	}
 
 	if req.Action == "approve" {
-		if core.RedisClient != nil {
-			core.RedisClient.IncrBy(context.Background(), "seckill:stock:1", 1)
+		if strings.HasPrefix(orderID, "SK-") && core.RedisClient != nil {
+			restoreSeckillStock(context.Background(), orderID)
 			pushSystemLog(context.Background(), "SUCCESS", fmt.Sprintf("Refund APPROVED for Order %s. Stock restored.", orderID))
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "success", "message": "退款审核通过，已退款并归还库存"})
@@ -613,7 +628,7 @@ func processCancelOrder(orderID string) error {
 		return err
 	}
 	if strings.HasPrefix(orderID, "SK-") && resp.Canceled && core.RedisClient != nil {
-		core.RedisClient.IncrBy(context.Background(), "seckill:stock:1", 1)
+		restoreSeckillStock(context.Background(), orderID)
 	}
 	pushSystemLog(context.Background(), "WARN", fmt.Sprintf("Delay worker: Order %s EXPIRED. Cancelled and released reservations.", orderID))
 	return nil
@@ -711,10 +726,45 @@ else
 end
 `
 
+var seckillSkuIDs = []uint{1, 2, 3}
+
+type SeckillReq struct {
+	SkuID uint `json:"skuId" binding:"required"`
+}
+
+func seckillStockKey(skuID uint) string {
+	return fmt.Sprintf("seckill:stock:%d", skuID)
+}
+
+func isSeckillSku(skuID uint) bool {
+	for _, id := range seckillSkuIDs {
+		if id == skuID {
+			return true
+		}
+	}
+	return false
+}
+
+func restoreSeckillStock(ctx context.Context, orderID string) {
+	db := core.ReplicaDB
+	if db == nil {
+		db = core.DB
+	}
+	if db == nil {
+		return
+	}
+	var order models.Order
+	if err := db.Preload("Items").First(&order, "id = ?", orderID).Error; err == nil && len(order.Items) > 0 {
+		core.RedisClient.IncrBy(ctx, seckillStockKey(order.Items[0].SkuID), 1)
+	}
+}
+
 // Seckill 秒杀下单接口 (高并发原子扣库存)
 // @Summary 秒杀下单
 // @Tags order
+// @Accept json
 // @Produce json
+// @Param body body SeckillReq true "秒杀规格"
 // @Success 200 {object} map[string]interface{}
 // @Router /api/seckill [post]
 func Seckill(c *gin.Context) {
@@ -725,15 +775,22 @@ func Seckill(c *gin.Context) {
 	}
 	userID := userIDVal.(uint)
 
+	var req SeckillReq
+	if err := c.ShouldBindJSON(&req); err != nil || !isSeckillSku(req.SkuID) {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "请选择秒杀规格"})
+		return
+	}
+
 	if core.RedisClient == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "Valkey/Redis 未就绪"})
 		return
 	}
 
 	ctx := context.Background()
+	stockKey := seckillStockKey(req.SkuID)
 
 	// 1. Redis Lua 预扣库存
-	res, err := core.RedisClient.Eval(ctx, seckillLua, []string{"seckill:stock:1"}, 1).Result()
+	res, err := core.RedisClient.Eval(ctx, seckillLua, []string{stockKey}, 1).Result()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "Redis执行失败"})
 		return
@@ -747,8 +804,8 @@ func Seckill(c *gin.Context) {
 
 	if statusVal == -1 {
 		// 未初始化，在此重新设定为 87
-		core.RedisClient.Set(ctx, "seckill:stock:1", 87, 0)
-		res, _ = core.RedisClient.Eval(ctx, seckillLua, []string{"seckill:stock:1"}, 1).Result()
+		core.RedisClient.Set(ctx, stockKey, 87, 0)
+		res, _ = core.RedisClient.Eval(ctx, seckillLua, []string{stockKey}, 1).Result()
 		statusVal, _ = res.(int64)
 	}
 
@@ -759,7 +816,14 @@ func Seckill(c *gin.Context) {
 	}
 
 	// 2. 获取剩余库存
-	leftStock, _ := core.RedisClient.Get(ctx, "seckill:stock:1").Result()
+	leftStock, _ := core.RedisClient.Get(ctx, stockKey).Result()
+
+	var skuInfo models.Sku
+	if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", req.SkuID), nil, &skuInfo); err != nil {
+		core.RedisClient.IncrBy(ctx, stockKey, 1)
+		c.JSON(http.StatusBadRequest, gin.H{"message": "商品规格不存在"})
+		return
+	}
 
 	// 3. 生成订单并交给订单服务写入数据库
 	orderID := fmt.Sprintf("SK-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
@@ -767,12 +831,12 @@ func Seckill(c *gin.Context) {
 	if err := core.CallInternalService(core.DB, 8105, "POST", "/api/internal/orders/seckill-create", map[string]interface{}{
 		"orderId":     orderID,
 		"userId":      userID,
-		"skuId":       1,
-		"price":       39900,
+		"skuId":       req.SkuID,
+		"price":       skuInfo.Price,
 		"quantity":    1,
 		"payExpireAt": payExpireAt,
 	}, nil); err != nil {
-		core.RedisClient.IncrBy(ctx, "seckill:stock:1", 1)
+		core.RedisClient.IncrBy(ctx, stockKey, 1)
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "秒杀订单创建失败: " + err.Error()})
 		return
 	}
@@ -795,12 +859,14 @@ func GetMetrics(c *gin.Context) {
 	// 获取秒杀商品缓存库存数
 	var stock int
 	if core.RedisClient != nil {
-		stockStr, err := core.RedisClient.Get(ctx, "seckill:stock:1").Result()
-		if err != nil {
-			core.RedisClient.Set(ctx, "seckill:stock:1", 87, 0)
-			stockStr = "87"
+		for _, skuID := range seckillSkuIDs {
+			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(skuID)).Result()
+			if err != nil {
+				continue
+			}
+			val, _ := strconv.Atoi(stockStr)
+			stock += val
 		}
-		stock, _ = strconv.Atoi(stockStr)
 	}
 
 	// 延迟锁库存计数
