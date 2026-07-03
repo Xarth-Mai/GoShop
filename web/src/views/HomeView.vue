@@ -75,21 +75,7 @@ const handleViewProduct = (id: number) => {
   router.push(`/product/${id}`)
 }
 
-const preloadProduct = async (id: number) => {
-  if (!(window as any).productCache) {
-    (window as any).productCache = {}
-  }
-  if (!(window as any).productCache[id]) {
-    try {
-      const res = await fetch(`/api/products/${id}`)
-      if (res.ok) {
-        (window as any).productCache[id] = await res.json()
-      }
-    } catch (err) {
-      // Ignore silence
-    }
-  }
-}
+const preloadProduct = (_id: number) => {}
 </script>
 
 <template>

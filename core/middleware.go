@@ -53,6 +53,17 @@ func AuthMiddleware() gin.HandlerFunc {
 	}
 }
 
+func NoStoreAPIMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.URL.Path == "/api" {
+			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+			c.Header("Pragma", "no-cache")
+			c.Header("Expires", "0")
+		}
+		c.Next()
+	}
+}
+
 // AdminRequiredMiddleware 要求当前登录用户具备后台管理角色。
 func AdminRequiredMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {

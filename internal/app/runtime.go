@@ -64,7 +64,7 @@ func RunService(opts ServiceOptions) {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), core.MetricsMiddleware())
+	r.Use(gin.Logger(), gin.Recovery(), core.MetricsMiddleware(), core.NoStoreAPIMiddleware())
 	registerHealth(r, opts.Name)
 	r.GET("/metrics", core.ExportMetrics)
 

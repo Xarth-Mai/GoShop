@@ -59,16 +59,6 @@ let stockTimer: ReturnType<typeof setInterval> | null = null
 const isSeckillProduct = computed(() => product.value?.categoryId === 1)
 
 const getProduct = async () => {
-  const cached = (window as any).productCache?.[props.id]
-  if (cached) {
-    product.value = cached
-    selectedSku.value = cached.skus?.[0] || null
-    if (isSeckillProduct.value) {
-      fetchStock()
-    }
-    return
-  }
-
   loading.value = true
   try {
     const res = await signedFetch(`/api/products/${props.id}`)
