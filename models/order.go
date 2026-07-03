@@ -89,6 +89,8 @@ type OrderItem struct {
 	PromotionSnapshot  string    `gorm:"column:promotion_snapshot;type:text" json:"promotionSnapshot"`
 	CreatedAt          time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 	UpdatedAt          time.Time `gorm:"column:updated_at;default:CURRENT_TIMESTAMP" json:"updatedAt"`
+	SpuName            string    `gorm:"-" json:"spuName,omitempty"`
+	MainImage          string    `gorm:"-" json:"mainImage,omitempty"`
 
 	// 关联 SKU
 	Sku Sku `gorm:"foreignKey:SkuID" json:"sku"`

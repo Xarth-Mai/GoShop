@@ -22,6 +22,8 @@ interface OrderItem {
   skuId: number
   price: number
   quantity: number
+  spuName?: string
+  mainImage?: string
   sku?: {
     title: string
     specs: string
@@ -98,7 +100,7 @@ const fetchMetrics = async () => {
       const data = await res.json()
       metrics.value = data.metrics
       logs.value = data.logs || []
-      
+
       // Update local pending order info
       if (data.pendingOrders) {
         pendingOrders.value = data.pendingOrders
@@ -259,7 +261,7 @@ onMounted(() => {
     fetchMetrics()
     fetchAllOrders()
   }, 2000)
-  
+
   clockTimer = setInterval(() => {
     nowTime.value = Date.now()
   }, 1000)
@@ -277,7 +279,7 @@ onUnmounted(() => {
       <!-- Left side: Order tracking list -->
       <div class="order-list-section">
         <h2 class="typography-display-sm section-title">订单中心</h2>
-        
+
         <div v-if="allOrders.length === 0" class="empty-state">
           <p>您目前没有任何秒杀或普通订单</p>
           <p class="hint">在商品详情页选择「立即秒杀抢购」或普通商品「去结算」可以创建订单</p>
@@ -304,7 +306,7 @@ onUnmounted(() => {
                   class="product-mini-details"
                 >
                   <span class="product-name">
-                    {{ item.sku?.title || '普通商品' }} 
+                    {{ item.spuName ? `${item.spuName} - ` : '' }}{{ item.sku?.title || '普通商品' }}
                     <span class="spec-label" v-if="item.sku?.specs">({{ JSON.parse(item.sku.specs).规格 }})</span>
                   </span>
                   <span class="product-qty">¥{{ (item.price/100).toFixed(2) }} &times; {{ item.quantity }}</span>

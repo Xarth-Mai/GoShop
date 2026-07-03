@@ -14,6 +14,9 @@ const toast = useToastStore()
 
 const showConfirmModal = ref(false)
 const confirmModalRef = ref<any>(null)
+const isConfirming = ref(false)
+const isSubmittingRefund = ref(false)
+const isSubmittingReview = ref(false)
 
 const detail = ref<any | null>(null)
 const loading = ref(true)
@@ -132,6 +135,8 @@ const handleConfirmReceiveClick = () => {
 }
 
 const executeConfirmReceive = async () => {
+  if (isConfirming.value) return
+  isConfirming.value = true
   try {
     const res = await signedFetch(`/api/orders/${orderId.value}/confirm-receive`, {
       method: 'POST'
@@ -148,12 +153,16 @@ const executeConfirmReceive = async () => {
     console.error('确认收货错误:', err)
     toast.show('请求错误', 'error')
   } finally {
+    isConfirming.value = false
     if (confirmModalRef.value) {
       confirmModalRef.value.resetConfirming()
     }
   }
 }
 
+const showRefundDialog = ref(false)
+const refundReason = ref('商品不想要了/买错了')
+const refundProof = ref('https://images.unsplash.com/photo-1557200134-90327ee9fafa?auto=format&fit=crop&w=150&q=80')
 const showReviewDialog = ref(false)
 const reviewForm = ref({
   skuId: 0,
@@ -166,7 +175,7 @@ const reviewForm = ref({
 const openReviewModal = (item: any) => {
   reviewForm.value = {
     skuId: item.skuId,
-    skuTitle: item.sku?.title || `SKU ${item.skuId}`,
+    skuTitle: item.spuName ? `${item.spuName} - ${item.skuTitle || item.sku?.title || `SKU ${item.skuId}`}` : item.skuTitle || item.sku?.title || `SKU ${item.skuId}`,
     rating: 5,
     comment: '',
     images: '[]'
@@ -174,28 +183,67 @@ const openReviewModal = (item: any) => {
   showReviewDialog.value = true
 }
 
+const openRefund = () => {
+  refundReason.value = '商品不想要了/买错了'
+  showRefundDialog.value = true
+}
+
+const submitRefund = async () => {
+  if (isSubmittingRefund.value) return
+  isSubmittingRefund.value = true
+  try {
+    const res = await signedFetch(`/api/orders/${orderId.value}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({
+        refundReason: refundReason.value,
+        refundProof: refundProof.value
+      })
+    })
+    if (res.ok) {
+      toast.show('退款申请已成功提交，等待商家审核！', 'success')
+      showRefundDialog.value = false
+      await fetchDetail()
+    } else {
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '提交退款失败', 'error')
+    }
+  } catch {
+    toast.show('请求错误，提交退款失败', 'error')
+  } finally {
+    isSubmittingRefund.value = false
+  }
+}
+
 const submitReview = async () => {
+  if (isSubmittingReview.value) return
   if (!reviewForm.value.comment) {
     toast.show('请输入评价内容', 'warning')
     return
   }
-  const res = await signedFetch('/api/reviews', {
-    method: 'POST',
-    body: JSON.stringify({
-      orderId: orderId.value,
-      skuId: reviewForm.value.skuId,
-      rating: reviewForm.value.rating,
-      comment: reviewForm.value.comment,
-      images: reviewForm.value.images
+  isSubmittingReview.value = true
+  try {
+    const res = await signedFetch('/api/reviews', {
+      method: 'POST',
+      body: JSON.stringify({
+        orderId: orderId.value,
+        skuId: reviewForm.value.skuId,
+        rating: reviewForm.value.rating,
+        comment: reviewForm.value.comment,
+        images: reviewForm.value.images
+      })
     })
-  })
-  if (res.ok) {
-    toast.show('发表评价成功！', 'success')
-    showReviewDialog.value = false
-    await fetchDetail()
-  } else {
-    const data = await res.json().catch(() => ({}))
-    toast.show(data.message || '评价提交失败', 'error')
+    if (res.ok) {
+      toast.show('发表评价成功！', 'success')
+      showReviewDialog.value = false
+      await fetchDetail()
+    } else {
+      const data = await res.json().catch(() => ({}))
+      toast.show(data.message || '评价提交失败', 'error')
+    }
+  } catch {
+    toast.show('请求错误，评价提交失败', 'error')
+  } finally {
+    isSubmittingReview.value = false
   }
 }
 
@@ -219,7 +267,18 @@ onUnmounted(() => {
       <h1 class="typography-display-sm">订单详情</h1>
     </div>
 
-    <div v-if="loading" class="empty-state">正在加载订单详情...</div>
+    <div v-if="loading" class="skeleton-container">
+      <div class="skeleton skeleton-title"></div>
+      <div class="skeleton-layout">
+        <div class="skeleton-main">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+        <div class="skeleton-side">
+          <div class="skeleton skeleton-card skeleton-side-card"></div>
+        </div>
+      </div>
+    </div>
     <div v-else-if="!order" class="empty-state">订单不存在或无权访问</div>
 
     <div v-else class="detail-grid">
@@ -248,7 +307,7 @@ onUnmounted(() => {
           <div class="items-list">
             <div v-for="item in order.items" :key="item.id" class="line-item">
               <div>
-                <div class="item-name">{{ item.sku?.title || `SKU ${item.skuId}` }}</div>
+                <div class="item-name">{{ item.spuName ? `${item.spuName} - ` : '' }}{{ item.skuTitle || item.sku?.title || `SKU ${item.skuId}` }}</div>
                 <div class="muted-label">数量 {{ item.quantity }}</div>
               </div>
               <div style="display: flex; align-items: center; gap: 15px;">
@@ -293,8 +352,9 @@ onUnmounted(() => {
               {{ paymentState === 'creating' ? '创建支付单...' : paymentState === 'paying' ? '支付中...' : paymentState === 'confirming' ? '确认中...' : '模拟支付' }}
             </Button>
           </div>
-          <div v-if="order.status === 30" class="pay-box" style="margin-top: 10px; display: flex; justify-content: flex-end;">
-            <Button @click="handleConfirmReceiveClick" variant="primary">确认收货</Button>
+          <div v-if="order.status === 20 || order.status === 30" class="pay-box" style="margin-top: 10px; display: flex; justify-content: flex-end;">
+            <Button v-if="order.status === 30" @click="handleConfirmReceiveClick" :loading="isConfirming" :disabled="isConfirming" variant="primary">确认收货</Button>
+            <Button v-if="order.status === 20" @click="openRefund" :loading="isSubmittingRefund" :disabled="isSubmittingRefund" variant="secondary">申请退款</Button>
           </div>
           <div v-if="payHint" class="pay-hint">{{ payHint }}</div>
         </Card>
@@ -317,12 +377,12 @@ onUnmounted(() => {
     <!-- 商品评价弹窗 -->
     <div v-if="showReviewDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
       <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
-        <h3 style="margin-bottom: 15px; font-size: 18px;">发表商品评价</h3>
-        <p style="margin-bottom: 15px; font-weight: bold; color: #f39c12;">评价商品：{{ reviewForm.skuTitle }}</p>
+        <h3 class="review-dialog-title">发表商品评价</h3>
+        <p class="review-sku-title">评价商品：{{ reviewForm.skuTitle }}</p>
         
-        <div style="margin-bottom: 15px;">
-          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">评分 (1-5 星)</label>
-          <select v-model="reviewForm.rating" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);">
+        <div class="review-field">
+          <label class="review-label">评分 (1-5 星)</label>
+          <select v-model="reviewForm.rating" class="review-input">
             <option :value="5">★★★★★ 5 星 (非常好)</option>
             <option :value="4">★★★★☆ 4 星 (好)</option>
             <option :value="3">★★★☆☆ 3 星 (一般)</option>
@@ -331,14 +391,38 @@ onUnmounted(() => {
           </select>
         </div>
 
-        <div style="margin-bottom: 15px;">
-          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">评价内容</label>
-          <textarea v-model="reviewForm.comment" rows="4" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2); resize: vertical;" placeholder="分享您的使用体验..."></textarea>
+        <div class="review-field">
+          <label class="review-label">评价内容</label>
+          <textarea v-model="reviewForm.comment" rows="4" class="review-input review-textarea" placeholder="分享您的使用体验..."></textarea>
         </div>
 
+        <div class="review-actions">
+          <button @click="showReviewDialog = false" :disabled="isSubmittingReview" class="review-button review-button-muted">取消</button>
+          <button @click="submitReview" :disabled="isSubmittingReview" class="review-button review-button-primary">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 退款申请弹窗 -->
+    <div v-if="showRefundDialog" class="dialog-mask" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 9999;">
+      <div class="dialog-box" style="background: #1e1e24; border: 1px solid rgba(255,255,255,0.1); padding: 20px; border-radius: 8px; width: 450px; color: #fff;">
+        <h3 style="margin-bottom: 15px; font-size: 18px;">申请退款售后</h3>
+        <div style="margin-bottom: 15px;">
+          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">退款原因</label>
+          <select v-model="refundReason" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);">
+            <option value="商品不想要了/买错了">商品不想要了/买错了</option>
+            <option value="商品有破损/质量问题">商品有破损/质量问题</option>
+            <option value="快递迟迟未送达">快递迟迟未送达</option>
+            <option value="商家缺货协商退款">商家缺货协商退款</option>
+          </select>
+        </div>
+        <div style="margin-bottom: 15px;">
+          <label style="display: block; margin-bottom: 5px; font-size: 14px; color: #ccc;">退款凭证</label>
+          <input v-model="refundProof" style="width: 100%; padding: 8px; border-radius: 4px; background: #2c2c35; color: #fff; border: 1px solid rgba(255,255,255,0.2);" />
+        </div>
         <div style="display: flex; justify-content: flex-end; gap: 10px;">
-          <button @click="showReviewDialog = false" style="padding: 6px 12px; background: #7f8c8d; border: none; border-radius: 4px; color: white; cursor: pointer;">取消</button>
-          <button @click="submitReview" style="padding: 6px 12px; background: #e67e22; border: none; border-radius: 4px; color: white; cursor: pointer;">提交评价</button>
+          <button @click="showRefundDialog = false" :disabled="isSubmittingRefund" style="padding: 6px 12px; background: #7f8c8d; border: none; border-radius: 4px; color: white; cursor: pointer;">取消</button>
+          <button @click="submitRefund" :disabled="isSubmittingRefund" style="padding: 6px 12px; background: #e67e22; border: none; border-radius: 4px; color: white; cursor: pointer;">{{ isSubmittingRefund ? '提交中...' : '提交退款申请' }}</button>
         </div>
       </div>
     </div>
@@ -493,8 +577,112 @@ onUnmounted(() => {
   border-radius: 8px;
 }
 
+.skeleton-container {
+  padding: var(--spacing-md);
+}
+
+.skeleton-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--spacing-lg);
+}
+
+.skeleton-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--colors-surface-soft) 25%, var(--colors-hairline-soft) 37%, var(--colors-surface-soft) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.skeleton-title {
+  width: 220px;
+  height: 32px;
+  margin-bottom: var(--spacing-lg);
+}
+
+.skeleton-card {
+  height: 180px;
+}
+
+.skeleton-side-card {
+  height: 200px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+.review-dialog-title,
+.review-sku-title,
+.review-field {
+  margin-bottom: 15px;
+}
+
+.review-dialog-title {
+  font-size: 18px;
+}
+
+.review-sku-title {
+  font-weight: bold;
+  color: #f39c12;
+}
+
+.review-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 14px;
+  color: #ccc;
+}
+
+.review-input {
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  background: #2c2c35;
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.2);
+}
+
+.review-textarea {
+  resize: vertical;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.review-button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 4px;
+  color: white;
+  cursor: pointer;
+}
+
+.review-button-muted {
+  background: #7f8c8d;
+}
+
+.review-button-primary {
+  background: #e67e22;
+}
+
 @media (max-width: 900px) {
-  .detail-grid {
+  .detail-grid,
+  .skeleton-layout {
     grid-template-columns: 1fr;
   }
 }
