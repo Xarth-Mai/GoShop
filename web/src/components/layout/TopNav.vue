@@ -11,6 +11,7 @@ const cartStore = useCartStore()
 const isLoggedIn = computed(() => authStore.isLoggedIn)
 const user = computed(() => authStore.user)
 const cartCount = computed(() => cartStore.totalItems)
+const cartBadge = computed(() => cartCount.value > 99 ? '99+' : cartCount.value)
 
 const handleLogout = () => {
   authStore.logout()
@@ -39,13 +40,13 @@ const handleLogout = () => {
       <!-- Action Items -->
       <div class="nav-actions">
         <!-- Cart Link -->
-        <router-link to="/cart" class="cart-link">
+        <router-link to="/cart" class="nav-link cart-link" active-class="active">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="9" cy="21" r="1"></circle>
             <circle cx="20" cy="21" r="1"></circle>
             <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
           </svg>
-          <span v-if="cartCount > 0" class="cart-badge">{{ cartCount }}</span>
+          <span v-if="cartCount > 0" class="cart-badge">{{ cartBadge }}</span>
         </router-link>
 
         <!-- Auth Actions -->
@@ -155,9 +156,10 @@ const handleLogout = () => {
   color: var(--colors-on-primary);
   font-size: 10px;
   font-weight: 700;
-  width: 16px;
+  min-width: 16px;
   height: 16px;
-  border-radius: 50%;
+  padding: 0 4px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
