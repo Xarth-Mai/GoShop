@@ -52,16 +52,39 @@ export const useCartStore = defineStore('cart', () => {
     return selectedItems.value.reduce((acc, item) => acc + item.price * item.quantity, 0)
   })
 
+  function mergeCloudCart(cloudItems: CartItem[]) {
+    const localMap = new Map(items.value.map(item => [item.skuId, item]))
+    const cloudMap = new Map(cloudItems.map(item => [item.skuId, item]))
+    const selected = new Set(selectedSkuIDs.value)
+    const merged: CartItem[] = []
+
+    for (const [skuId, cloudItem] of cloudMap) {
+      merged.push(cloudItem)
+      if (!localMap.has(skuId)) {
+        selected.add(skuId)
+      }
+    }
+
+    for (const [skuId, localItem] of localMap) {
+      if (!cloudMap.has(skuId)) {
+        merged.push(localItem)
+      }
+    }
+
+    items.value = merged
+    selectedSkuIDs.value = merged
+      .map(item => item.skuId)
+      .filter(skuId => selected.has(skuId))
+  }
+
   // 从后端云端拉取购物车
   async function fetchCloudCart() {
     if (!authStore.isLoggedIn) return
     try {
       const res = await signedFetch('/api/cart')
       if (res.ok) {
-        const cloudItems = await res.json()
-        items.value = cloudItems || []
-        // 全选
-        selectedSkuIDs.value = items.value.map(i => i.skuId)
+        const cloudItems: CartItem[] = (await res.json()) || []
+        mergeCloudCart(cloudItems)
         saveCart()
       }
     } catch (e) {

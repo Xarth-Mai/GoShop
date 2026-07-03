@@ -83,45 +83,77 @@ function interceptResponseStatus(res: Response, path: string) {
   }
 }
 
+type SignedFetchConfig = {
+  timeoutMs?: number
+  retry?: boolean
+}
+
 // SignedFetch: Native fetch wrapper implementing authorization, rate limiting, sign authentication and replay protection
-export async function signedFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  const authStore = useAuthStore()
-
-  // Clone options and headers to avoid mutations
-  const headers = new Headers(options.headers || {})
+export async function signedFetch(path: string, options: RequestInit = {}, config: SignedFetchConfig = {}): Promise<Response> {
   const method = (options.method || 'GET').toUpperCase()
+  return signedFetchWithTimeout(path, options, config.timeoutMs ?? 10000, config.retry ?? method === 'GET')
+}
 
-  // 1. JWT Authorization Header
-  if (authStore.isLoggedIn && authStore.token) {
-    headers.set('Authorization', `Bearer ${authStore.token}`)
+async function signedFetchWithTimeout(
+  path: string,
+  options: RequestInit,
+  timeoutMs: number,
+  shouldRetry: boolean,
+  attempt = 1
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const abort = () => controller.abort()
+  options.signal?.addEventListener('abort', abort, { once: true })
+
+  try {
+    const authStore = useAuthStore()
+
+    // Clone options and headers to avoid mutations
+    const headers = new Headers(options.headers || {})
+    const method = (options.method || 'GET').toUpperCase()
+
+    // 1. JWT Authorization Header
+    if (authStore.isLoggedIn && authStore.token) {
+      headers.set('Authorization', `Bearer ${authStore.token}`)
+    }
+
+    if (options.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+
+    // 2. Sign and Nonce Headers for POST, PUT, DELETE write operations
+    if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
+      const timestamp = Date.now().toString()
+      const nonce = generateNonce()
+      const bodyStr = options.body ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body)) : ''
+
+      // Sign message format: timestamp + nonce + path + body
+      const message = timestamp + nonce + path + bodyStr
+      const signKey = await getSignKey()
+      const sign = await calculateHMAC(signKey, message)
+
+      headers.set('X-Timestamp', timestamp)
+      headers.set('X-Nonce', nonce)
+      headers.set('X-Sign', sign)
+    }
+
+    const response = await fetch(path, {
+      ...options,
+      headers,
+      signal: controller.signal
+    })
+    interceptResponseStatus(response, path)
+    return response
+  } catch (err) {
+    if ((err as { name?: string }).name === 'AbortError' && shouldRetry && attempt < 2) {
+      return signedFetchWithTimeout(path, options, timeoutMs, false, attempt + 1)
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', abort)
   }
-
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
-  }
-
-  // 2. Sign and Nonce Headers for POST, PUT, DELETE write operations
-  if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
-    const timestamp = Date.now().toString()
-    const nonce = generateNonce()
-    const bodyStr = options.body ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body)) : ''
-
-    // Sign message format: timestamp + nonce + path + body
-    const message = timestamp + nonce + path + bodyStr
-    const signKey = await getSignKey()
-    const sign = await calculateHMAC(signKey, message)
-
-    headers.set('X-Timestamp', timestamp)
-    headers.set('X-Nonce', nonce)
-    headers.set('X-Sign', sign)
-  }
-
-  const response = await fetch(path, {
-    ...options,
-    headers
-  })
-  interceptResponseStatus(response, path)
-  return response
 }
 
 // --- Convenience helpers with global error interception ---
