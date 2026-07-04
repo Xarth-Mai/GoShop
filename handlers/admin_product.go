@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"GoShop/core"
 	"GoShop/models"
@@ -57,6 +59,16 @@ func AdminCreateProduct(c *gin.Context) {
 	if err := c.ShouldBindJSON(&spu); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
 		return
+	}
+	if msg := validateAdminSpu(spu); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"message": msg})
+		return
+	}
+	for _, sku := range spu.Skus {
+		if msg := validateAdminSku(sku); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"message": msg})
+			return
+		}
 	}
 
 	if err := core.DB.Create(&spu).Error; err != nil {
@@ -167,6 +179,10 @@ func AdminAddSku(c *gin.Context) {
 		return
 	}
 	sku.SpuID = uint(spuID)
+	if msg := validateAdminSku(sku); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"message": msg})
+		return
+	}
 
 	if err := core.DB.Create(&sku).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "新增规格失败: " + err.Error()})
@@ -195,6 +211,10 @@ func AdminUpdateSku(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
 		return
 	}
+	if msg := validateAdminSku(req); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"message": msg})
+		return
+	}
 
 	var sku models.Sku
 	if err := core.DB.First(&sku, "id = ?", skuID).Error; err != nil {
@@ -215,4 +235,38 @@ func AdminUpdateSku(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "规格更新成功"})
+}
+
+func validateAdminSpu(spu models.Spu) string {
+	if strings.TrimSpace(spu.Name) == "" {
+		return "商品名称不能为空"
+	}
+	if spu.CategoryID == 0 {
+		return "商品分类必须大于 0"
+	}
+	if !validOptionalJSON(spu.Images) {
+		return "商品图片必须是合法 JSON"
+	}
+	return ""
+}
+
+func validateAdminSku(sku models.Sku) string {
+	if strings.TrimSpace(sku.Title) == "" {
+		return "SKU 标题不能为空"
+	}
+	if sku.Price <= 0 {
+		return "SKU 价格必须大于 0"
+	}
+	if sku.Stock < 0 {
+		return "SKU 库存不能小于 0"
+	}
+	if !validOptionalJSON(sku.Specs) {
+		return "SKU 规格必须是合法 JSON"
+	}
+	return ""
+}
+
+func validOptionalJSON(s string) bool {
+	s = strings.TrimSpace(s)
+	return s == "" || json.Valid([]byte(s))
 }

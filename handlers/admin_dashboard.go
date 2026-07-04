@@ -54,8 +54,18 @@ func AdminGetDashboardStats(c *gin.Context) {
 	var todayRevenue int64
 	core.ReplicaDB.Model(&models.Order{}).
 		Where("status IN ? AND created_at >= ?", []int{models.OrderStatusPaid, models.OrderStatusShipped, models.OrderStatusCompleted}, startOfToday).
-		Select("COALESCE(SUM(total_amount), 0)").
+		Select("COALESCE(SUM(CASE WHEN payable_amount > 0 THEN payable_amount ELSE total_amount END), 0)").
 		Row().Scan(&todayRevenue)
+
+	paidStatuses := []int{models.OrderStatusPaid, models.OrderStatusShipped, models.OrderStatusCompleted}
+	var paidOrdersCount int64
+	core.ReplicaDB.Model(&models.Order{}).Where("status IN ?", paidStatuses).Count(&paidOrdersCount)
+
+	var totalRevenue int64
+	core.ReplicaDB.Model(&models.Order{}).
+		Where("status IN ?", paidStatuses).
+		Select("COALESCE(SUM(CASE WHEN payable_amount > 0 THEN payable_amount ELSE total_amount END), 0)").
+		Row().Scan(&totalRevenue)
 
 	// 3. 待处理退款单
 	var pendingRefundCount int64
@@ -105,6 +115,8 @@ func AdminGetDashboardStats(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"ordersCount":        ordersCount,
+		"paidOrdersCount":    paidOrdersCount,
+		"totalRevenue":       totalRevenue,
 		"todayOrdersCount":   todayOrdersCount,
 		"todayRevenue":       todayRevenue,
 		"pendingRefundCount": pendingRefundCount,

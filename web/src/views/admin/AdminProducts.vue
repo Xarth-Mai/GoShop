@@ -54,6 +54,13 @@ const skuForm = ref({
   stock: 100
 })
 
+const initialSkuForm = ref({
+  title: '默认规格',
+  specs: '{"规格": "默认"}',
+  price: 0,
+  stock: 100
+})
+
 const fetchProducts = async () => {
   const res = await signedFetch(`/api/admin/products?page=${productsPage.value}&pageSize=10`)
   if (res.ok) {
@@ -74,6 +81,12 @@ const openCreateProduct = () => {
     images: '[]',
     detailHtml: '',
     status: 1
+  }
+  initialSkuForm.value = {
+    title: '默认规格',
+    specs: '{"规格": "默认"}',
+    price: 0,
+    stock: 100
   }
   showProductDialog.value = true
 }
@@ -98,6 +111,18 @@ const saveProduct = async () => {
     toast.show('商品名称不能为空', 'warning')
     return
   }
+  if (productForm.value.id === 0 && !initialSkuForm.value.title) {
+    toast.show('初始规格名称不能为空', 'warning')
+    return
+  }
+  if (productForm.value.id === 0 && initialSkuForm.value.price <= 0) {
+    toast.show('初始规格价格必须大于 0', 'warning')
+    return
+  }
+  if (productForm.value.id === 0 && initialSkuForm.value.stock < 0) {
+    toast.show('初始规格库存不能小于 0', 'warning')
+    return
+  }
   const isEdit = productForm.value.id > 0
   const url = isEdit ? `/api/admin/products/${productForm.value.id}` : '/api/admin/products'
   const method = isEdit ? 'PUT' : 'POST'
@@ -106,7 +131,25 @@ const saveProduct = async () => {
     body: JSON.stringify(productForm.value)
   })
   if (res.ok) {
-    toast.show('保存商品成功', 'success')
+    const data = await res.json().catch(() => ({}))
+    const spuId = data.id || data.data?.id
+    let skuFailed = false
+    if (!isEdit) {
+      if (!spuId) {
+        skuFailed = true
+        toast.show('商品已保存，但无法创建初始规格', 'error')
+      } else {
+        const skuRes = await signedFetch(`/api/admin/products/${spuId}/skus`, {
+          method: 'POST',
+          body: JSON.stringify(initialSkuForm.value)
+        })
+        if (!skuRes.ok) {
+          skuFailed = true
+          toast.show('商品已保存，但初始规格创建失败', 'error')
+        }
+      }
+    }
+    if (!skuFailed) toast.show('保存商品成功', 'success')
     showProductDialog.value = false
     await fetchProducts()
   } else {
@@ -155,6 +198,14 @@ const openEditSku = (spuId: number, s: Sku) => {
 const saveSku = async () => {
   if (!skuForm.value.title) {
     toast.show('规格名称不能为空', 'warning')
+    return
+  }
+  if (skuForm.value.price <= 0) {
+    toast.show('规格价格必须大于 0', 'warning')
+    return
+  }
+  if (skuForm.value.stock < 0) {
+    toast.show('规格库存不能小于 0', 'warning')
     return
   }
   const isEdit = skuForm.value.id > 0
@@ -272,6 +323,25 @@ onMounted(fetchProducts)
       <div class="form-item">
         <label>主图图片 URL</label>
         <input type="text" v-model="productForm.mainImage" />
+      </div>
+      <div v-if="productForm.id === 0" class="sku-inline-box">
+        <h4>初始 SKU</h4>
+        <div class="form-item">
+          <label>规格名称</label>
+          <input type="text" v-model="initialSkuForm.title" />
+        </div>
+        <div class="form-item">
+          <label>规格属性 JSON</label>
+          <input type="text" v-model="initialSkuForm.specs" />
+        </div>
+        <div class="form-item">
+          <label>价格 (单位：分)</label>
+          <input type="number" v-model.number="initialSkuForm.price" />
+        </div>
+        <div class="form-item">
+          <label>初始库存</label>
+          <input type="number" v-model.number="initialSkuForm.stock" />
+        </div>
       </div>
       <div class="dialog-actions">
         <button @click="showProductDialog = false">取消</button>

@@ -169,7 +169,6 @@ func TestCaddyRoutesMatchGoServices(t *testing.T) {
 					t.Logf("Skipped checking /api/seckill on order-service (known to be routed to inventory-service)")
 					continue
 				}
-
 				matched := false
 				for _, pattern := range cr.Paths {
 					reg := caddyPatternToRegex(pattern)

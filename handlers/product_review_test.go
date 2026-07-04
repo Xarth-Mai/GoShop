@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"GoShop/core"
@@ -28,7 +29,7 @@ func TestProductReviewWorkflow(t *testing.T) {
 		t.Fatalf("AutoMigrate failed: %v", err)
 	}
 
-	// Create test user, SPU, SKU
+	// Create test user and reuse seeded SKU.
 	user := models.User{
 		Username:     "buyer",
 		PasswordHash: "pwd",
@@ -36,19 +37,10 @@ func TestProductReviewWorkflow(t *testing.T) {
 	}
 	db.Create(&user)
 
-	spu := models.Spu{
-		ID:   1,
-		Name: "Test Phone",
+	var sku models.Sku
+	if err := db.First(&sku, 1).Error; err != nil {
+		t.Fatalf("find seeded sku: %v", err)
 	}
-	db.Create(&spu)
-
-	sku := models.Sku{
-		ID:    1,
-		SpuID: 1,
-		Title: "Test Sku",
-		Price: 1000,
-	}
-	db.Create(&sku)
 
 	// Create completed order for user
 	orderCompleted := models.Order{
@@ -97,6 +89,7 @@ func TestProductReviewWorkflow(t *testing.T) {
 
 	r.POST("/api/reviews", CreateReview)
 	r.GET("/api/products/:id/reviews", GetProductReviews)
+	r.PUT("/api/admin/reviews/:id/status", AdminUpdateReviewStatus)
 
 	// 1. Test Reviewing Pending Payment Order (Should fail)
 	t.Run("Pending Order Review Failure", func(t *testing.T) {
@@ -156,6 +149,31 @@ func TestProductReviewWorkflow(t *testing.T) {
 
 		if resp.Code != http.StatusBadRequest {
 			t.Errorf("expected 400 Bad Request for duplicate, got %d. Body: %s", resp.Code, resp.Body.String())
+		}
+	})
+
+	t.Run("Admin Restore Review", func(t *testing.T) {
+		var review models.ProductReview
+		if err := db.First(&review, "order_id = ?", "ORDER-COMPLETED").Error; err != nil {
+			t.Fatalf("find review: %v", err)
+		}
+		if err := db.Model(&review).Update("status", 2).Error; err != nil {
+			t.Fatalf("hide review: %v", err)
+		}
+
+		req, _ := http.NewRequest("PUT", "/api/admin/reviews/"+strconv.Itoa(int(review.ID))+"/status", bytes.NewBufferString(`{"status":1}`))
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, req)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d. Body: %s", resp.Code, resp.Body.String())
+		}
+
+		var updated models.ProductReview
+		if err := db.First(&updated, review.ID).Error; err != nil {
+			t.Fatalf("find updated review: %v", err)
+		}
+		if updated.Status != 1 {
+			t.Fatalf("status=%d, want 1", updated.Status)
 		}
 	})
 }

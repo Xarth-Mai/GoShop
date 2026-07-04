@@ -28,6 +28,8 @@ const showShipDialog = ref(false)
 const shippingOrderId = ref('')
 const shippingCarrier = ref('顺丰速运')
 const shippingTrackingNo = ref('')
+const showDetailDialog = ref(false)
+const orderDetail = ref<any | null>(null)
 
 const fetchOrders = async () => {
   let url = `/api/admin/orders?page=${ordersPage.value}&pageSize=10`
@@ -70,6 +72,21 @@ const executeShip = async () => {
     toast.show(data.message || '发货失败', 'error')
   }
 }
+
+const openOrderDetail = async (orderId: string) => {
+  orderDetail.value = null
+  showDetailDialog.value = true
+  const res = await signedFetch(`/api/admin/orders/${orderId}`)
+  if (res.ok) {
+    orderDetail.value = await res.json()
+  } else {
+    const data = await res.json().catch(() => ({}))
+    toast.show(data.message || '获取订单详情失败', 'error')
+    showDetailDialog.value = false
+  }
+}
+
+const money = (value?: number) => `¥${((value || 0) / 100).toFixed(2)}`
 
 watch(ordersPage, fetchOrders)
 watch(selectedStatusFilter, () => {
@@ -139,7 +156,7 @@ onMounted(fetchOrders)
           <td>{{ new Date(order.createdAt).toLocaleString() }}</td>
           <td>
             <button v-if="order.status === 20" @click="openShipDialog(order.id)" class="action-btn">发货</button>
-            <button @click="router.push(`/orders/${order.id}`)" class="action-btn-gray">详情</button>
+            <button @click="openOrderDetail(order.id)" class="action-btn-gray">详情</button>
           </td>
         </tr>
       </tbody>
@@ -168,6 +185,65 @@ onMounted(fetchOrders)
       <div class="dialog-actions">
         <button @click="showShipDialog = false">取消</button>
         <button @click="executeShip" class="primary-btn">确认发货</button>
+      </div>
+    </div>
+  </div>
+
+  <div v-if="showDetailDialog" class="dialog-mask">
+    <div class="dialog-box dialog-large order-detail-dialog">
+      <div class="panel-header-row">
+        <h3>订单详情</h3>
+        <button class="action-btn-gray" @click="showDetailDialog = false">关闭</button>
+      </div>
+      <div v-if="!orderDetail" style="padding: 20px; color: #888;">正在加载...</div>
+      <div v-else class="detail-sections">
+        <section>
+          <h4>订单</h4>
+          <p>订单号：{{ orderDetail.order?.id || orderDetail.id }}</p>
+          <p>金额：{{ money(orderDetail.order?.totalAmount ?? orderDetail.totalAmount) }}</p>
+          <p>状态：{{ orderDetail.order?.status ?? orderDetail.status }}</p>
+          <p v-if="orderDetail.order?.receiverName">收货：{{ orderDetail.order.receiverName }} {{ orderDetail.order.receiverPhone }} {{ orderDetail.order.receiverAddr }}</p>
+        </section>
+
+        <section>
+          <h4>商品明细</h4>
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>单价</th>
+                <th>数量</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in (orderDetail.order?.items || orderDetail.items || [])" :key="item.id || item.skuId">
+                <td>{{ item.spuName || item.sku?.title || item.skuId }}</td>
+                <td>{{ money(item.price) }}</td>
+                <td>{{ item.quantity }}</td>
+              </tr>
+              <tr v-if="!(orderDetail.order?.items || orderDetail.items || []).length">
+                <td colspan="3" style="text-align: center; color: #888;">暂无明细</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h4>状态日志</h4>
+          <pre>{{ JSON.stringify(orderDetail.stateLogs || [], null, 2) }}</pre>
+        </section>
+        <section>
+          <h4>支付单</h4>
+          <pre>{{ JSON.stringify(orderDetail.paymentOrder || null, null, 2) }}</pre>
+        </section>
+        <section>
+          <h4>售后单</h4>
+          <pre>{{ JSON.stringify(orderDetail.afterSales || [], null, 2) }}</pre>
+        </section>
+        <section>
+          <h4>退款单</h4>
+          <pre>{{ JSON.stringify(orderDetail.refundOrders || [], null, 2) }}</pre>
+        </section>
       </div>
     </div>
   </div>

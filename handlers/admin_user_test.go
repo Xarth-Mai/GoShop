@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"GoShop/core"
@@ -28,7 +30,7 @@ func TestAdminGetUsers(t *testing.T) {
 
 	// Create test users
 	user1 := models.User{Username: "user1", Email: "user1@example.com", Role: "user", Status: 1}
-	user2 := models.User{Username: "user2", Email: "user2@example.com", Role: "admin", Status: 1}
+	user2 := models.User{Username: "user2", Email: "user2@example.com", Phone: "15550000002", Role: "admin", Status: 1}
 	db.Create(&user1)
 	db.Create(&user2)
 
@@ -40,6 +42,7 @@ func TestAdminGetUsers(t *testing.T) {
 
 	r := gin.New()
 	r.GET("/api/admin/users", AdminGetUsers)
+	r.PUT("/api/admin/users/:id/status", AdminUpdateUserStatus)
 
 	t.Run("Get users list with orders count", func(t *testing.T) {
 		req, _ := http.NewRequest("GET", "/api/admin/users?page=1&pageSize=10", nil)
@@ -79,6 +82,53 @@ func TestAdminGetUsers(t *testing.T) {
 		}
 		if !foundUser1 {
 			t.Error("user1 not found in response data")
+		}
+	})
+
+	t.Run("Filter users by keyword", func(t *testing.T) {
+		req, _ := http.NewRequest("GET", "/api/admin/users?keyword=15550000002", nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("Expected status OK, got %d: %s", w.Code, w.Body.String())
+		}
+
+		var resp struct {
+			Total int64               `json:"total"`
+			Data  []AdminUserResponse `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("Failed to parse response: %v", err)
+		}
+		if resp.Total != 1 || len(resp.Data) != 1 || resp.Data[0].ID != user2.ID {
+			t.Fatalf("expected only user2, got total=%d data=%+v", resp.Total, resp.Data)
+		}
+	})
+
+	t.Run("Update user status", func(t *testing.T) {
+		req, _ := http.NewRequest("PUT", "/api/admin/users/"+strconv.Itoa(int(user1.ID))+"/status", bytes.NewBufferString(`{"status":2}`))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+		}
+
+		var updated models.User
+		if err := db.First(&updated, user1.ID).Error; err != nil {
+			t.Fatalf("find updated user: %v", err)
+		}
+		if updated.Status != 2 {
+			t.Fatalf("status=%d, want 2", updated.Status)
+		}
+	})
+
+	t.Run("Reject missing user status update", func(t *testing.T) {
+		req, _ := http.NewRequest("PUT", "/api/admin/users/999999/status", bytes.NewBufferString(`{"status":2}`))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("expected 404, got %d: %s", w.Code, w.Body.String())
 		}
 	})
 }

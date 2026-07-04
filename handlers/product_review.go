@@ -238,3 +238,40 @@ func AdminDeleteReview(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "评价已屏蔽 (软删除)"})
 }
+
+func AdminUpdateReviewStatus(c *gin.Context) {
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "无效的评价ID"})
+		return
+	}
+
+	var req struct {
+		Status int `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		return
+	}
+	if req.Status != 1 && req.Status != 2 {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "评价状态只能为 1 或 2"})
+		return
+	}
+
+	var review models.ProductReview
+	if err := core.DB.First(&review, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"message": "评价未找到"})
+		return
+	}
+	if err := core.DB.Model(&review).Update("status", req.Status).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新评价状态失败: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "评价状态已更新"})
+}

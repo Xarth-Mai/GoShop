@@ -9,6 +9,7 @@ import AdminReviews from './admin/AdminReviews.vue'
 import AdminFinance from './admin/AdminFinance.vue'
 import AdminUsers from './admin/AdminUsers.vue'
 import AdminSettings from './admin/AdminSettings.vue'
+import AdminEngine from './admin/AdminEngine.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +19,7 @@ const navItems = [
   { path: '/admin/dashboard', label: '总览' },
   { path: '/admin/products', label: '商品' },
   { path: '/admin/orders', label: '订单' },
+  { path: '/admin/engine', label: '技术引擎' },
   { path: '/admin/reviews', label: '评价管理' },
   { path: '/admin/finance', label: '财务对账' },
   { path: '/admin/users', label: '用户' },
@@ -34,6 +36,7 @@ const activeComponent = computed(() => {
     case 'dashboard': return AdminDashboard
     case 'products': return AdminProducts
     case 'orders': return AdminOrders
+    case 'engine': return AdminEngine
     case 'reviews': return AdminReviews
     case 'finance': return AdminFinance
     case 'users': return AdminUsers
@@ -227,7 +230,8 @@ const logout = () => {
   margin-bottom: var(--spacing-md);
 }
 
-.filter-bar select {
+.filter-bar select,
+.filter-bar input {
   height: 34px;
   border-radius: 4px;
   border: 1px solid var(--colors-hairline);
@@ -402,6 +406,45 @@ const logout = () => {
 
 .dialog-large {
   width: 600px;
+}
+
+.order-detail-dialog {
+  width: min(900px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.detail-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.detail-sections section,
+.sku-inline-box {
+  border: 1px solid var(--colors-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--spacing-md);
+}
+
+.detail-sections pre {
+  margin: 0;
+  padding: var(--spacing-sm);
+  background: var(--colors-surface-soft);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sku-inline-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+}
+
+.sku-inline-box h4 {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .form-item {

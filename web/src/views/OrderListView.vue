@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
@@ -64,21 +64,6 @@ const AFTERSALE_STATUSES = [
   ORDER_STATUS.REFUND_REJECTED
 ]
 
-interface LogItem {
-  time: string
-  type: string
-  msg: string
-}
-
-const metrics = ref({
-  seckillStock: 0,
-  lockStock: 0,
-  ordersPaid: 0,
-  revenue: '0.00'
-})
-
-const logs = ref<LogItem[]>([])
-const pendingOrders = ref<any[]>([])
 const allOrders = ref<OrderInfo[]>([]) // Local display orders
 
 const nowTime = ref(Date.now())
@@ -93,24 +78,6 @@ const refundProof = ref('https://images.unsplash.com/photo-1557200134-90327ee9fa
 
 // Refund Timelines collapse state
 const expandedTimelines = ref<string[]>([])
-
-const fetchMetrics = async () => {
-  try {
-    const res = await signedFetch('/api/metrics')
-    if (res.ok) {
-      const data = await res.json()
-      metrics.value = data.metrics
-      logs.value = data.logs || []
-
-      // Update local pending order info
-      if (data.pendingOrders) {
-        pendingOrders.value = data.pendingOrders
-      }
-    }
-  } catch (err) {
-    console.error('获取监控指标失败:', err)
-  }
-}
 
 const fetchAllOrders = async () => {
   try {
@@ -154,7 +121,6 @@ const executeConfirmReceive = async () => {
       toast.show('确认收货成功', 'success')
       showConfirmModal.value = false
       await fetchAllOrders()
-      await fetchMetrics()
     } else {
       const data = await res.json().catch(() => ({}))
       toast.show(data.message || '确认收货失败', 'error')
@@ -183,7 +149,6 @@ const submitRefund = async () => {
     if (res.ok) {
       showRefundDialog.value = false
       await fetchAllOrders()
-      await fetchMetrics()
       toast.show('退款申请已成功提交，等待商家审核！', 'success')
     } else {
       const data = await res.json().catch(() => ({}))
@@ -194,7 +159,6 @@ const submitRefund = async () => {
   }
 }
 
-// Simulate Merchant Audit process
 const auditRefund = async (orderId: string, action: 'approve' | 'reject') => {
   if (!authStore.isAdmin) return
   try {
@@ -204,8 +168,7 @@ const auditRefund = async (orderId: string, action: 'approve' | 'reject') => {
     })
     if (res.ok) {
       await fetchAllOrders()
-      await fetchMetrics()
-      toast.show(action === 'approve' ? '已同意退款，库存与资金已成功原路回退！' : '已拒绝该退款申请。', 'success')
+      toast.show(action === 'approve' ? '已同意退款' : '已拒绝退款', 'success')
     } else {
       const data = await res.json().catch(() => ({}))
       toast.show(data.message || '审核操作失败', 'error')
@@ -233,17 +196,11 @@ const isAfterSaleStatus = (status: number) => {
   return AFTERSALE_STATUSES.includes(status as typeof AFTERSALE_STATUSES[number])
 }
 
-// Compute refund orders needing merchant audit
-const refundingOrders = computed(() => {
-  return allOrders.value.filter(o => o.status === ORDER_STATUS.REFUND_APPLYING)
-})
+const refundingOrders = computed(() => allOrders.value.filter(o => o.status === ORDER_STATUS.REFUND_APPLYING))
 
 onMounted(() => {
-  fetchMetrics()
   fetchAllOrders()
-  // Pull indicators and metrics every 2.0s
   timer = setInterval(() => {
-    fetchMetrics()
     fetchAllOrders()
   }, 2000)
 
@@ -421,81 +378,28 @@ onUnmounted(() => {
             </div>
           </Card>
         </div>
+
+        <div class="audit-desk-panel" v-if="authStore.isAdmin && refundingOrders.length > 0">
+          <div class="panel-header">商家退款审核台</div>
+          <div class="audit-items-flow">
+            <div
+              v-for="ro in refundingOrders"
+              :key="ro.id"
+              class="audit-item-row"
+            >
+              <div class="audit-info">
+                <span class="audit-oid">订单: {{ ro.id }}</span>
+                <span class="audit-reason">原因: {{ ro.refundReason }}</span>
+              </div>
+              <div class="audit-actions">
+                <button class="audit-btn approve" @click="auditRefund(ro.id, 'approve')">批准</button>
+                <button class="audit-btn reject" @click="auditRefund(ro.id, 'reject')">拒绝</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- Right side: Technical Engine Monitor Dashboard -->
-      <div class="technical-dashboard-section">
-        <!-- Dashboard Card -->
-        <Card variant="dark" class="dashboard-card">
-          <div class="dashboard-header">
-            <span class="pulse-dot"></span>
-            <h3 class="dashboard-title">技术引擎看板</h3>
-          </div>
-
-          <!-- Stats Grid -->
-          <div class="stats-grid">
-            <div class="stat-item">
-              <span class="stat-label">Valkey 预扣库存</span>
-              <span class="stat-value text-coral">{{ metrics.seckillStock }}</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">延迟队列锁定数</span>
-              <span class="stat-value text-teal">{{ metrics.lockStock }}</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">已支付订单</span>
-              <span class="stat-value">{{ metrics.ordersPaid }}</span>
-            </div>
-            <div class="stat-item">
-              <span class="stat-label">总销售额</span>
-              <span class="stat-value">¥{{ metrics.revenue }}</span>
-            </div>
-          </div>
-
-          <!-- Merchant Refund Review Desk (Audit Panel) -->
-          <div class="audit-desk-panel" v-if="authStore.isAdmin && refundingOrders.length > 0">
-            <div class="panel-header">商家退款审核台</div>
-            <div class="audit-items-flow">
-              <div
-                v-for="ro in refundingOrders"
-                :key="ro.id"
-                class="audit-item-row"
-              >
-                <div class="audit-info">
-                  <span class="audit-oid">订单: {{ ro.id }}</span>
-                  <span class="audit-reason">原因: {{ ro.refundReason }}</span>
-                </div>
-                <div class="audit-actions">
-                  <button class="audit-btn approve" @click="auditRefund(ro.id, 'approve')">批准</button>
-                  <button class="audit-btn reject" @click="auditRefund(ro.id, 'reject')">拒绝</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Logger Panel -->
-          <div class="log-panel">
-            <div class="log-header">
-              <span>系统运行日志 (Valkey ZSet & Delay Worker)</span>
-            </div>
-            <div class="log-body">
-              <div v-if="logs.length === 0" class="empty-logs">
-                等待高并发活动日志投递...
-              </div>
-              <div
-                v-else
-                v-for="(log, idx) in logs"
-                :key="idx"
-                :class="['log-item', log.type.toLowerCase()]"
-              >
-                <span class="log-time">[{{ log.time }}]</span>
-                <span class="log-badge">{{ log.type }}</span>
-                <span class="log-msg">{{ log.msg }}</span>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </div>
     </div>
 
     <!-- Refund Reason Application Dialog -->
@@ -547,7 +451,7 @@ onUnmounted(() => {
 
 .orders-layout {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr;
+  grid-template-columns: 1fr;
   gap: var(--spacing-xl);
   align-items: start;
 }

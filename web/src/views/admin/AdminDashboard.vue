@@ -22,15 +22,10 @@ interface OrderInfo {
   items?: OrderItem[]
 }
 
-const metrics = ref({
-  seckillStock: 0,
-  lockStock: 0,
-  ordersPaid: 0,
-  revenue: '0.00'
-})
-
 const dashboardStats = ref({
   ordersCount: 0,
+  paidOrdersCount: 0,
+  totalRevenue: 0,
   todayOrdersCount: 0,
   todayRevenue: 0,
   pendingRefundCount: 0,
@@ -39,24 +34,15 @@ const dashboardStats = ref({
   categorySales: [] as Array<{ name: string; value: number }>
 })
 
-const fetchMetrics = async () => {
-  const res = await signedFetch('/api/metrics')
-  if (res.ok) {
-    const data = await res.json()
-    metrics.value = data.metrics || metrics.value
-  }
-}
-
 const fetchDashboardStats = async () => {
   const res = await signedFetch('/api/admin/dashboard/stats')
   if (res.ok) {
     const data = await res.json()
-    dashboardStats.value = data
+    dashboardStats.value = { ...dashboardStats.value, ...data }
   }
 }
 
 onMounted(() => {
-  fetchMetrics()
   fetchDashboardStats()
 })
 </script>
@@ -65,12 +51,12 @@ onMounted(() => {
   <section class="panel">
     <h2>总览</h2>
     <div class="stats">
-      <div><span>已支付订单</span><strong>{{ metrics.ordersPaid }}</strong></div>
-      <div><span>总销售额</span><strong>¥{{ metrics.revenue }}</strong></div>
+      <div><span>已支付订单</span><strong>{{ dashboardStats.paidOrdersCount }}</strong></div>
+      <div><span>总销售额</span><strong>¥{{ (dashboardStats.totalRevenue / 100).toFixed(2) }}</strong></div>
       <div><span>今日新增订单</span><strong>{{ dashboardStats.todayOrdersCount }}</strong></div>
       <div><span>今日销售额</span><strong>¥{{ (dashboardStats.todayRevenue / 100).toFixed(2) }}</strong></div>
       <div><span>待处理退款</span><strong>{{ dashboardStats.pendingRefundCount }}</strong></div>
-      <div><span>秒杀库存</span><strong>{{ metrics.seckillStock }}</strong></div>
+      <div><span>订单总数</span><strong>{{ dashboardStats.ordersCount }}</strong></div>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 30px;">
