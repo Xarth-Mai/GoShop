@@ -18,7 +18,5 @@ seed_one goshop_product product.sql
 seed_one goshop_inventory inventory.sql
 seed_one goshop_promotion promotion.sql
 seed_one goshop_order order.sql
-seed_one goshop_payment payment.sql
-seed_one goshop_aftersale aftersale.sql
 seed_one goshop_cart cart.sql
 seed_one goshop_scheduler scheduler.sql

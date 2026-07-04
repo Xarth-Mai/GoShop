@@ -1,5 +1,6 @@
 server:
   port: 3233
+  grpc_port: 0 # optional shared fallback; service binaries default to 9101-9109, 0 disables when no service default is set
   mode: "debug"
   internal_token: "goshop_internal_communication_secret_token"
 

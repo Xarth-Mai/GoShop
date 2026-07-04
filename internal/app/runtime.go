@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,17 +13,22 @@ import (
 
 	"GoShop/config"
 	"GoShop/core"
+	"GoShop/internal/grpcserver"
 	"GoShop/internal/outbox"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 type ServiceOptions struct {
-	Name        string
-	DefaultPort int
-	Background  func(ctx context.Context)
-	Register    func(*gin.Engine)
+	Name            string
+	DefaultPort     int
+	DefaultGRPCPort int
+	Background      func(ctx context.Context)
+	Register        func(*gin.Engine)
 }
 
 func RunService(opts ServiceOptions) {
@@ -61,7 +67,7 @@ func RunService(opts ServiceOptions) {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), core.MetricsMiddleware(), core.NoStoreAPIMiddleware())
+	r.Use(gin.Logger(), gin.Recovery(), core.RequestIDMiddleware(), core.MetricsMiddleware(), core.NoStoreAPIMiddleware())
 	registerHealth(r, opts.Name)
 	r.GET("/metrics", core.ExportMetrics)
 
@@ -88,6 +94,17 @@ func RunService(opts ServiceOptions) {
 		Addr:    addr,
 		Handler: r,
 	}
+	grpcAddr, grpcEnabled := serviceGRPCAddr(opts.DefaultGRPCPort)
+	var grpcSrv *grpc.Server
+	var grpcLis net.Listener
+	if grpcEnabled {
+		var err error
+		grpcLis, err = net.Listen("tcp", grpcAddr)
+		if err != nil {
+			core.Logger.Fatal("gRPC 监听失败", zap.String("service", opts.Name), zap.String("addr", grpcAddr), zap.Error(err))
+		}
+		grpcSrv = newGRPCServer(opts.Name)
+	}
 
 	go func() {
 		core.Logger.Info("GoShop service starting", zap.String("service", opts.Name), zap.String("addr", addr))
@@ -95,6 +112,16 @@ func RunService(opts ServiceOptions) {
 			core.Logger.Fatal("服务启动失败", zap.String("service", opts.Name), zap.Error(err))
 		}
 	}()
+	if grpcSrv != nil {
+		go func() {
+			core.Logger.Info("GoShop gRPC service starting", zap.String("service", opts.Name), zap.String("addr", grpcAddr))
+			if err := grpcSrv.Serve(grpcLis); err != nil && err != grpc.ErrServerStopped {
+				core.Logger.Fatal("gRPC 服务启动失败", zap.String("service", opts.Name), zap.Error(err))
+			}
+		}()
+	} else {
+		core.Logger.Info("GoShop gRPC service disabled", zap.String("service", opts.Name))
+	}
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
@@ -105,10 +132,38 @@ func RunService(opts ServiceOptions) {
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
+	if grpcSrv != nil {
+		gracefulStopGRPC(shutdownCtx, grpcSrv)
+	}
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		core.Logger.Fatal("Server forced to shutdown", zap.String("service", opts.Name), zap.Error(err))
 	}
 	core.Logger.Info("Service exited gracefully", zap.String("service", opts.Name))
+}
+
+func newGRPCServer(serviceName string) *grpc.Server {
+	s := grpc.NewServer(grpc.UnaryInterceptor(core.InternalUnaryServerInterceptor()))
+	healthServer := health.NewServer()
+	healthpb.RegisterHealthServer(s, healthServer)
+	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	if grpcserver.RegisterGeneratedService(s, serviceName) {
+		healthServer.SetServingStatus(serviceName, healthpb.HealthCheckResponse_SERVING)
+	}
+	return s
+}
+
+func gracefulStopGRPC(ctx context.Context, s *grpc.Server) {
+	done := make(chan struct{})
+	go func() {
+		s.GracefulStop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		s.Stop()
+		<-done
+	}
 }
 
 func registerHealth(r *gin.Engine, serviceName string) {
@@ -116,20 +171,10 @@ func registerHealth(r *gin.Engine, serviceName string) {
 		status := "UP"
 		statusCode := http.StatusOK
 
-		dbStatus := "OK"
-		if core.DB == nil {
-			dbStatus = "DISCONNECTED"
+		dbStatus := databaseStatus(c.Request.Context())
+		if dbStatus != "OK" {
 			status = "DOWN"
 			statusCode = http.StatusInternalServerError
-		} else if sqlDB, err := core.DB.DB(); err != nil || sqlDB.Ping() != nil {
-			dbStatus = "ERROR"
-			status = "DOWN"
-			statusCode = http.StatusInternalServerError
-		}
-
-		redisStatus := "OK"
-		if core.RedisClient == nil || core.RedisClient.Ping(context.Background()).Err() != nil {
-			redisStatus = "DISCONNECTED"
 		}
 
 		c.JSON(statusCode, gin.H{
@@ -138,10 +183,62 @@ func registerHealth(r *gin.Engine, serviceName string) {
 			"time":    time.Now().Format(time.RFC3339),
 			"components": gin.H{
 				"database": dbStatus,
-				"redis":    redisStatus,
+				"redis":    redisStatus(c.Request.Context()),
 			},
 		})
 	})
+
+	r.GET("/ready", func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancel()
+
+		components := gin.H{
+			"database": databaseStatus(ctx),
+			"redis":    redisStatus(ctx),
+			"nats":     natsStatus(),
+		}
+		status := "READY"
+		statusCode := http.StatusOK
+		for _, key := range []string{"database", "redis", "nats"} {
+			if components[key] != "OK" {
+				status = "NOT_READY"
+				statusCode = http.StatusServiceUnavailable
+				break
+			}
+		}
+
+		c.JSON(statusCode, gin.H{
+			"status":     status,
+			"service":    serviceName,
+			"time":       time.Now().Format(time.RFC3339),
+			"components": components,
+		})
+	})
+}
+
+func databaseStatus(ctx context.Context) string {
+	if core.DB == nil {
+		return "DISCONNECTED"
+	}
+	sqlDB, err := core.DB.DB()
+	if err != nil || sqlDB.PingContext(ctx) != nil {
+		return "ERROR"
+	}
+	return "OK"
+}
+
+func redisStatus(ctx context.Context) string {
+	if core.RedisClient == nil || core.RedisClient.Ping(ctx).Err() != nil {
+		return "DISCONNECTED"
+	}
+	return "OK"
+}
+
+func natsStatus() string {
+	if core.NATSConn == nil || !core.NATSConn.IsConnected() {
+		return "DISCONNECTED"
+	}
+	return "OK"
 }
 
 func serviceAddr(defaultPort int) string {
@@ -155,6 +252,22 @@ func serviceAddr(defaultPort int) string {
 		defaultPort = config.GlobalConfig.Server.Port
 	}
 	return fmt.Sprintf(":%d", defaultPort)
+}
+
+func serviceGRPCAddr(defaultPort int) (string, bool) {
+	if port := os.Getenv("GOSHOP_GRPC_PORT"); port != "" {
+		if port == "0" {
+			return "", false
+		}
+		return ":" + port, true
+	}
+	if defaultPort <= 0 && config.GlobalConfig != nil {
+		defaultPort = config.GlobalConfig.Server.GRPCPort
+	}
+	if defaultPort <= 0 {
+		return "", false
+	}
+	return fmt.Sprintf(":%d", defaultPort), true
 }
 
 func getenv(key, fallback string) string {

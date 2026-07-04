@@ -6,6 +6,7 @@
 
 1. **多进程微服务运行时 (Microservice Runtime)**：默认推荐，9 个服务分别连接 `goshop_*` 独立数据库，由 Caddy 统一路由。
 2. **多进程微服务过渡运行时 (Transitional Multi-Process Microservice Runtime)**：单仓库多进程（Mono-repo, Multi-process）服务形态。9 个核心服务作为独立二进制进程启动，分别运行在 `8101` ~ `8109` 独立端口。由 Caddy 网关（Caddyfile 监听 `:8080`）实现统一的路由分发与前端静态文件代理。在该形态下，订单、支付、售后服务各自发布本地 Outbox 事件，`goshop-scheduler-service` 调度器服务独立承载订单支付超时释放等定时后台任务。
+3. **Kubernetes 基础运行时 (K8s Baseline)**：使用单镜像多 command 启动 9 个服务和 Caddy gateway，业务服务仅暴露 ClusterIP，PostgreSQL/Valkey/NATS 第一阶段保持外置。
 
 当前重点攻克了交易一致性、库存预占、支付回调幂等、售后退款和轻量级事件发布。
 
@@ -181,6 +182,27 @@ bash scripts/bootstrap_local_env.sh
 
 默认端口和 Caddy 路由细则详见 [docs/microservices.md](docs/microservices.md) 与 [deploy/Caddyfile.microservices](deploy/Caddyfile.microservices)。
 
+### 5. Docker / Kubernetes 基线
+
+项目根目录提供单镜像 Dockerfile，镜像内包含所有 `goshop-*-service` 二进制、前端静态资源和 Caddy：
+
+```bash
+docker build -t ghcr.io/<owner>/goshop:<tag> .
+docker push ghcr.io/<owner>/goshop:<tag>
+```
+
+K8s 最小编排位于 [deploy/k8s](deploy/k8s)，部署前需要把镜像地址、外置 PostgreSQL/Valkey/NATS 地址和 Secret 改成目标环境值：
+
+```bash
+kubectl apply -f deploy/k8s/namespace.yaml
+kubectl apply -f deploy/k8s/config.yaml
+kubectl apply -f deploy/k8s/services.yaml
+kubectl apply -f deploy/k8s/deployments.yaml
+kubectl apply -f deploy/k8s/gateway.yaml
+```
+
+详细部署顺序、检查和回滚方式见 [docs/deployment.md](docs/deployment.md)。
+
 ---
 
 ## 🛠️ 微服务生产化后续工作 (Production Hardening Work)
@@ -211,6 +233,8 @@ go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/
 GOCACHE=/tmp/goshop-go-build go test ./...
 cd web && bun run build
 ./deploy/build.sh
+docker build -t goshop:test .
+kubectl apply --dry-run=client -f deploy/k8s
 ./deploy/smoke_run.sh start
 ./deploy/smoke_run.sh check
 ./deploy/smoke_run.sh stop

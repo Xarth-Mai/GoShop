@@ -15,6 +15,7 @@ import (
 	checkoutsvc "GoShop/internal/checkout"
 	ordersvc "GoShop/internal/order"
 	paymentsvc "GoShop/internal/payment"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -642,14 +643,8 @@ func StartReliableDelayQueueWorker(ctx context.Context) {
 
 // processCancelOrder 超时订单库事务处理
 func processCancelOrder(orderID string) error {
-	var resp struct {
-		OrderID  string `json:"orderId"`
-		Status   int    `json:"status"`
-		Canceled bool   `json:"canceled"`
-	}
-	if err := core.CallInternalService(core.DB, 8105, "POST", fmt.Sprintf("/api/internal/orders/%s/cancel-pending", orderID), map[string]interface{}{
-		"reason": "支付超时自动取消并释放库存",
-	}, &resp); err != nil {
+	resp, err := serviceclient.CancelPendingOrder(core.DB, orderID, "支付超时自动取消并释放库存")
+	if err != nil {
 		return err
 	}
 	if strings.HasPrefix(orderID, "SK-") && resp.Canceled && core.RedisClient != nil {
@@ -719,8 +714,8 @@ func claimDelayTasks(ctx context.Context, sourceKey, processingKey string, now i
 }
 
 func sweepExpiredPendingOrders(ctx context.Context) {
-	var orderIDs []string
-	if err := core.CallInternalService(core.DB, 8105, "GET", "/api/internal/orders/expired-pending?limit=100", nil, &orderIDs); err != nil {
+	orderIDs, err := serviceclient.ListExpiredPendingOrders(core.DB, 100)
+	if err != nil {
 		log.Printf("[Worker] 超时订单兜底扫描失败: %v", err)
 		return
 	}
@@ -811,8 +806,8 @@ func Seckill(c *gin.Context) {
 	ctx := context.Background()
 	stockKey := seckillStockKey(req.SkuID)
 
-	var skuInfo models.Sku
-	if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", req.SkuID), nil, &skuInfo); err != nil {
+	skuInfo, err := serviceclient.GetProductSku(core.DB, req.SkuID)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "商品规格不存在"})
 		return
 	}
@@ -851,14 +846,14 @@ func Seckill(c *gin.Context) {
 	// 3. 生成订单并交给订单服务写入数据库
 	orderID := fmt.Sprintf("SK-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
 	payExpireAt := time.Now().Add(seckillPendingPaymentSeconds * time.Second)
-	if err := core.CallInternalService(core.DB, 8105, "POST", "/api/internal/orders/seckill-create", map[string]interface{}{
-		"orderId":     orderID,
-		"userId":      userID,
-		"skuId":       req.SkuID,
-		"price":       skuInfo.Price,
-		"quantity":    1,
-		"payExpireAt": payExpireAt,
-	}, nil); err != nil {
+	if err := serviceclient.CreateSeckillOrder(core.DB, serviceclient.SeckillOrderRequest{
+		OrderID:     orderID,
+		UserID:      userID,
+		SkuID:       req.SkuID,
+		Price:       skuInfo.Price,
+		Quantity:    1,
+		PayExpireAt: payExpireAt,
+	}); err != nil {
 		core.RedisClient.IncrBy(ctx, stockKey, 1)
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "秒杀订单创建失败: " + err.Error()})
 		return

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package goshop.promotion.v1;
+
+option go_package = "GoShop/api/gen/promotionpb;promotionpb";
+
+service PromotionInternalService {
+  rpc ListCouponCandidates(ListCouponCandidatesRequest) returns (ListCouponCandidatesResponse);
+  rpc LockCoupon(LockCouponRequest) returns (LockCouponResponse);
+  rpc ReleaseCoupon(ReleaseCouponRequest) returns (PromotionStatusResponse);
+}
+
+message ListCouponCandidatesRequest {
+  uint64 user_id = 1;
+  uint64 selected_user_coupon_id = 2;
+  int64 subtotal = 3;
+}
+
+message CouponCandidate {
+  uint64 user_coupon_id = 1;
+  bool available = 2;
+  string reason = 3;
+  int64 discount_amount = 4;
+}
+
+message ListCouponCandidatesResponse {
+  repeated CouponCandidate candidates = 1;
+}
+
+message LockCouponRequest {
+  uint64 user_id = 1;
+  uint64 user_coupon_id = 2;
+  string order_id = 3;
+  int64 subtotal = 4;
+}
+
+message LockCouponResponse {
+  int64 discount_amount = 1;
+}
+
+message ReleaseCouponRequest {
+  uint64 user_coupon_id = 1;
+  string order_id = 2;
+}
+
+message PromotionStatusResponse {
+  string status = 1;
+}

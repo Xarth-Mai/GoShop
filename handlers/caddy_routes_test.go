@@ -31,8 +31,8 @@ func parseCaddyfile(t *testing.T, filePath string) []caddyRoute {
 	pathRegex := regexp.MustCompile(`^\s*@(\w+)\s+path\s+(.+)$`)
 	// 正则匹配 handle @name {
 	handleRegex := regexp.MustCompile(`^\s*handle\s+@(\w+)\s*\{`)
-	// 正则匹配 reverse_proxy 127.0.0.1:port 或 :port
-	proxyRegex := regexp.MustCompile(`^\s*reverse_proxy\s+(?:127\.0\.0\.1)?(?::)?(\d+)`)
+	// 正则匹配 reverse_proxy 127.0.0.1:port、:port，或 Caddy 环境变量默认值 {$NAME:127.0.0.1:port}
+	proxyRegex := regexp.MustCompile(`^\s*reverse_proxy\s+(?:\{\$[A-Z0-9_]+:(?:127\.0\.0\.1)?:?(\d+)\}|(?:127\.0\.0\.1)?(?::)?(\d+))`)
 
 	scanner := bufio.NewScanner(file)
 	var currentHandle string
@@ -65,6 +65,9 @@ func parseCaddyfile(t *testing.T, filePath string) []caddyRoute {
 		if currentHandle != "" {
 			if matches := proxyRegex.FindStringSubmatch(line); len(matches) > 0 {
 				port := matches[1]
+				if port == "" {
+					port = matches[2]
+				}
 				// 更新 routeMap
 				for i := range routes {
 					if routes[i].Name == currentHandle {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"GoShop/core"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -33,6 +34,7 @@ func Publish(tx *gorm.DB, aggregateType, aggregateID, eventType string, payload 
 		AggregateType: aggregateType,
 		AggregateID:   aggregateID,
 		EventType:     eventType,
+		RequestID:     core.RequestIDFromContext(tx.Statement.Context),
 		Payload:       string(raw),
 		Status:        models.OutboxStatusPending,
 		NextRetryAt:   now,

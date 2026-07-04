@@ -88,6 +88,7 @@ func (p Publisher) publishOne(ctx context.Context, event models.OutboxEvent) err
 		"aggregate_type": event.AggregateType,
 		"aggregate_id":   event.AggregateID,
 		"event_type":     event.EventType,
+		"request_id":     event.RequestID,
 		"payload":        event.Payload,
 		"created_at":     event.CreatedAt,
 	})

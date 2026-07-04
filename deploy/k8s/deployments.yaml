@@ -1,0 +1,449 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-user-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-user-service
+  template:
+    metadata:
+      labels:
+        app: goshop-user-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-user-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8101
+            - name: grpc
+              containerPort: 9101
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-product-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-product-service
+  template:
+    metadata:
+      labels:
+        app: goshop-product-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-product-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8102
+            - name: grpc
+              containerPort: 9102
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-inventory-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-inventory-service
+  template:
+    metadata:
+      labels:
+        app: goshop-inventory-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-inventory-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8103
+            - name: grpc
+              containerPort: 9103
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-promotion-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-promotion-service
+  template:
+    metadata:
+      labels:
+        app: goshop-promotion-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-promotion-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8104
+            - name: grpc
+              containerPort: 9104
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-order-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-order-service
+  template:
+    metadata:
+      labels:
+        app: goshop-order-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-order-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8105
+            - name: grpc
+              containerPort: 9105
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-payment-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-payment-service
+  template:
+    metadata:
+      labels:
+        app: goshop-payment-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-payment-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8106
+            - name: grpc
+              containerPort: 9106
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-aftersale-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-aftersale-service
+  template:
+    metadata:
+      labels:
+        app: goshop-aftersale-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-aftersale-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8107
+            - name: grpc
+              containerPort: 9107
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-cart-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-cart-service
+  template:
+    metadata:
+      labels:
+        app: goshop-cart-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-cart-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8108
+            - name: grpc
+              containerPort: 9108
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-scheduler-service
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-scheduler-service
+  template:
+    metadata:
+      labels:
+        app: goshop-scheduler-service
+    spec:
+      containers:
+        - name: service
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/app/bin/goshop-scheduler-service"]
+          envFrom:
+            - configMapRef:
+                name: goshop-env
+            - secretRef:
+                name: goshop-secret
+          ports:
+            - name: http
+              containerPort: 8109
+            - name: grpc
+              containerPort: 9109
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+      volumes:
+        - name: config
+          configMap:
+            name: goshop-config
+            items:
+              - key: config.yaml
+                path: config.yaml

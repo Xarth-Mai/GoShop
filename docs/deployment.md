@@ -83,3 +83,87 @@ Use `/opt/goshop` as the deployment root; `deploy/Caddyfile.microservices` serve
 - Keep PostgreSQL and Redis private to the host or private network.
 - Protect `admin.shop.example.com` with Cloudflare Access and keep app-level RBAC enabled.
 - Keep the browser HMAC signing key treated as a demo integrity mechanism, not as a strong security boundary.
+
+## Kubernetes Baseline
+
+`deploy/k8s/` provides the first Kubernetes shape for the gRPC migration phase. It deliberately keeps PostgreSQL, Valkey, and NATS outside the cluster so the first rollout only moves GoShop services and the Caddy gateway.
+
+### Image
+
+Build one image that contains all Go service binaries, the Vue static files, and Caddy:
+
+```bash
+docker build -t ghcr.io/<owner>/goshop:<tag> .
+docker push ghcr.io/<owner>/goshop:<tag>
+```
+
+Then replace `ghcr.io/your-org/goshop:latest` in `deploy/k8s/*.yaml` with the pushed image.
+
+### External Dependencies
+
+Before applying manifests, edit `deploy/k8s/config.yaml`:
+
+- `GOSHOP_POSTGRES_HOST`, `GOSHOP_POSTGRES_PORT`, `GOSHOP_POSTGRES_USER`, `GOSHOP_DB_NAME_PREFIX`
+- `GOSHOP_REDIS_ADDR`
+- `GOSHOP_NATS_URL`
+- `GOSHOP_*_GRPC_ADDR` if service DNS names differ from the default manifests
+- `GOSHOP_*_HTTP_ADDR` if Service names or HTTP ports differ; remaining HTTP-RPC and fallback calls use these addresses in Kubernetes
+
+Update `goshop-secret` in the same file or create it separately with your secret manager:
+
+- `GOSHOP_INTERNAL_TOKEN`
+- `GOSHOP_JWT_SECRET`
+- `GOSHOP_DB_PASSWORD`
+- `GOSHOP_REDIS_PASSWORD`
+
+The application loads `/app/config/config.yaml`, then explicit `GOSHOP_*` environment variables override sensitive values and external middleware addresses. If one service needs a fully custom database DSN, set `GOSHOP_<SERVICE>_DB_DSN`, for example `GOSHOP_ORDER_DB_DSN`.
+
+### Apply Order
+
+```bash
+kubectl apply -f deploy/k8s/namespace.yaml
+kubectl apply -f deploy/k8s/config.yaml
+kubectl apply -f deploy/k8s/services.yaml
+kubectl apply -f deploy/k8s/deployments.yaml
+kubectl apply -f deploy/k8s/gateway.yaml
+```
+
+Only `goshop-gateway` is exposed externally. All business services are `ClusterIP` and expose both HTTP and gRPC inside the cluster.
+
+### Checks
+
+```bash
+kubectl -n goshop get pods,svc
+kubectl -n goshop rollout status deploy/goshop-user-service
+kubectl -n goshop rollout status deploy/goshop-gateway
+kubectl -n goshop port-forward svc/goshop-gateway 8080:80
+curl -f http://127.0.0.1:8080/gateway-health
+```
+
+Each service uses `/ready` for readiness and `/health` for liveness. `/ready` returns `503` until database, Valkey, and NATS are reachable.
+The gRPC server also registers the standard gRPC health service. After port-forwarding a service, verify it with `grpcurl` when available:
+
+```bash
+kubectl -n goshop port-forward svc/goshop-order-service 9105:9105
+grpcurl -plaintext 127.0.0.1:9105 grpc.health.v1.Health/Check
+```
+
+Gateway `/gateway-health` only proves Caddy is alive; it does not prove every backend is ready.
+
+### Rollback
+
+For an image rollback:
+
+```bash
+kubectl -n goshop set image deploy/goshop-order-service service=ghcr.io/<owner>/goshop:<old-tag>
+kubectl -n goshop rollout undo deploy/goshop-order-service
+```
+
+For a full K8s baseline rollback, remove the manifests while keeping external middleware intact:
+
+```bash
+kubectl delete -f deploy/k8s/gateway.yaml
+kubectl delete -f deploy/k8s/deployments.yaml
+kubectl delete -f deploy/k8s/services.yaml
+kubectl delete -f deploy/k8s/config.yaml
+```

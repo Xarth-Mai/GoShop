@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -130,11 +131,8 @@ func productSummaryForDashboard(skuID uint) struct {
 	Name         string
 	CategoryName string
 } {
-	resp := struct {
-		SpuName      string `json:"spuName"`
-		CategoryName string `json:"categoryName"`
-	}{}
-	if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d/cart-summary", skuID), nil, &resp); err != nil {
+	resp, err := serviceclient.GetProductCartSummary(core.DB, skuID)
+	if err != nil {
 		return struct {
 			Name         string
 			CategoryName string

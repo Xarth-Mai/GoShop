@@ -7,6 +7,7 @@ import (
 	"GoShop/core"
 	"GoShop/internal/outbox"
 	"GoShop/internal/payment"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -236,10 +237,10 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 	}
 
 	restockItems := make([]map[string]interface{}, 0, len(afterSale.Items))
-	completeItems := make([]map[string]interface{}, 0, len(afterSale.Items))
+	completeItems := make([]serviceclient.RefundCompleteItem, 0, len(afterSale.Items))
 	for _, item := range afterSale.Items {
 		restockItems = append(restockItems, map[string]interface{}{"skuId": item.SkuID, "quantity": item.Quantity})
-		completeItems = append(completeItems, map[string]interface{}{"orderItemId": item.OrderItemID, "amount": item.ApplyAmount})
+		completeItems = append(completeItems, serviceclient.RefundCompleteItem{OrderItemID: item.OrderItemID, Amount: item.ApplyAmount})
 	}
 	if err := restockInventoryItems(tx, order.OrderID, restockItems); err != nil {
 		return err
@@ -345,9 +346,23 @@ func appendStateLog(tx *gorm.DB, orderID string, fromStatus, toStatus int, opera
 }
 
 func loadOrderRefundSource(tx *gorm.DB, userID uint, orderID string) (orderRefundSource, error) {
-	var source orderRefundSource
-	err := core.CallInternalService(tx, 8105, "GET", fmt.Sprintf("/api/internal/orders/%s/refund-source?userId=%d", orderID, userID), nil, &source)
-	return source, err
+	source, err := serviceclient.GetOrderRefundSource(tx, userID, orderID)
+	if err != nil {
+		return orderRefundSource{}, err
+	}
+	items := make([]orderRefundItem, 0, len(source.Items))
+	for _, item := range source.Items {
+		items = append(items, orderRefundItem(item))
+	}
+	return orderRefundSource{
+		OrderID:         source.OrderID,
+		UserID:          source.UserID,
+		TotalAmount:     source.TotalAmount,
+		Status:          source.Status,
+		PayStatus:       source.PayStatus,
+		AfterSaleStatus: source.AfterSaleStatus,
+		Items:           items,
+	}, nil
 }
 
 func markOrderRefundApplying(tx *gorm.DB, orderID string, userID uint, reason, proof string) error {
@@ -358,15 +373,12 @@ func markOrderRefundApplying(tx *gorm.DB, orderID string, userID uint, reason, p
 	}, nil)
 }
 
-func completeOrderRefund(tx *gorm.DB, orderID string, items []map[string]interface{}, remark string) error {
-	return core.CallInternalService(tx, 8105, "POST", fmt.Sprintf("/api/internal/orders/%s/refund-complete", orderID), map[string]interface{}{
-		"items":  items,
-		"remark": remark,
-	}, nil)
+func completeOrderRefund(tx *gorm.DB, orderID string, items []serviceclient.RefundCompleteItem, remark string) error {
+	return serviceclient.CompleteOrderRefund(tx, orderID, items, remark)
 }
 
 func rejectOrderRefund(tx *gorm.DB, orderID string) error {
-	return core.CallInternalService(tx, 8105, "POST", fmt.Sprintf("/api/internal/orders/%s/refund-reject", orderID), nil, nil)
+	return serviceclient.RejectOrderRefund(tx, orderID)
 }
 
 func restockInventoryItems(tx *gorm.DB, orderID string, items []map[string]interface{}) error {

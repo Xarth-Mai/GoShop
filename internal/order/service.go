@@ -7,6 +7,7 @@ import (
 	"GoShop/core"
 	"GoShop/internal/checkout"
 	"GoShop/internal/outbox"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"go.uber.org/zap"
@@ -62,13 +63,9 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 
 		orderID := fmt.Sprintf("GS-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
 		payExpireAt := time.Now().Add(PendingPaymentTTL)
-		type InternalReserveItem struct {
-			SkuID int `json:"skuId"`
-			Qty   int `json:"qty"`
-		}
-		items := make([]InternalReserveItem, 0, len(preview.Items))
+		items := make([]serviceclient.ReserveStockItem, 0, len(preview.Items))
 		for _, item := range preview.Items {
-			items = append(items, InternalReserveItem{SkuID: int(item.SkuID), Qty: item.Quantity})
+			items = append(items, serviceclient.ReserveStockItem{SkuID: item.SkuID, Qty: item.Quantity})
 		}
 
 		orderItems := make([]models.OrderItem, 0, len(preview.Items))
@@ -108,28 +105,16 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 			return err
 		}
 		if req.UserCouponID > 0 && preview.SelectedUserCouponID > 0 {
-			var lockResp struct {
-				DiscountAmount int `json:"discountAmount"`
-			}
-			err := core.CallInternalService(tx, 8104, "POST", "/api/internal/promotion/lock", map[string]interface{}{
-				"userId":       userID,
-				"userCouponId": req.UserCouponID,
-				"orderId":      order.ID,
-				"subtotal":     preview.GoodsOriginAmount,
-			}, &lockResp)
+			discountAmount, err := serviceclient.LockCoupon(tx, userID, req.UserCouponID, order.ID, preview.GoodsOriginAmount)
 			if err != nil {
 				return err
 			}
-			if lockResp.DiscountAmount != preview.GoodsDiscountAmount {
+			if discountAmount != preview.GoodsDiscountAmount {
 				return fmt.Errorf("优惠券金额已变化，请重新试算")
 			}
 		}
 
-		err = core.CallInternalService(tx, 8103, "POST", "/api/internal/inventory/reserve", map[string]interface{}{
-			"orderId": order.ID,
-			"userId":  userID,
-			"items":   items,
-		}, nil)
+		err = serviceclient.ReserveStock(tx, order.ID, userID, items)
 		if err != nil {
 			return fmt.Errorf("预占库存失败: %v", err)
 		}
@@ -171,10 +156,7 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 			skuIDs = append(skuIDs, item.SkuID)
 		}
 		if len(skuIDs) > 0 {
-			if err := core.CallInternalService(tx, 8108, "POST", "/api/internal/cart/clear-items", map[string]interface{}{
-				"userId": userID,
-				"skuIds": skuIDs,
-			}, nil); err != nil {
+			if err := serviceclient.ClearCartItems(tx, userID, skuIDs); err != nil {
 				core.Logger.Warn("清理购物车失败", zap.Uint("userId", userID), zap.Error(err))
 			}
 		}
@@ -201,16 +183,11 @@ func (s Service) CancelPendingOrder(orderID, reason string) error {
 			return err
 		}
 		if order.UserCouponID > 0 {
-			if err := core.CallInternalService(tx, 8104, "POST", "/api/internal/promotion/release", map[string]interface{}{
-				"userCouponId": order.UserCouponID,
-				"orderId":      order.ID,
-			}, nil); err != nil {
+			if err := serviceclient.ReleaseCouponLock(tx, order.UserCouponID, order.ID); err != nil {
 				core.Logger.Warn("释放优惠券失败", zap.String("orderId", order.ID), zap.Error(err))
 			}
 		}
-		if err := core.CallInternalService(tx, 8103, "POST", "/api/internal/inventory/release", map[string]interface{}{
-			"orderId": order.ID,
-		}, nil); err != nil {
+		if err := serviceclient.ReleaseStock(tx, order.ID); err != nil {
 			core.Logger.Warn("释放预占库存失败", zap.String("orderId", order.ID), zap.Error(err))
 		}
 		if err := appendStateLog(tx, order.ID, fromStatus, models.OrderStatusCanceled, order.UserID, "ORDER_TIMEOUT_CANCELED", reason); err != nil {
@@ -235,22 +212,16 @@ func (s Service) GetOrderDetail(userID uint, orderID string) (Detail, error) {
 		return detail, err
 	}
 
-	var paymentOrder models.PaymentOrder
-	if err := core.CallInternalService(s.DB, 8106, "GET", fmt.Sprintf("/api/internal/payments/by-order/%s", orderID), nil, &paymentOrder); err == nil {
+	if paymentOrder, err := serviceclient.GetPaymentByOrder(s.DB, orderID); err == nil {
 		detail.PaymentOrder = &paymentOrder
 	}
 
-	var afterSaleResult struct {
-		AfterSales   []models.AfterSaleOrder `json:"afterSales"`
-		RefundOrders []models.RefundOrder    `json:"refundOrders"`
-	}
-	if err := core.CallInternalService(s.DB, 8107, "GET", fmt.Sprintf("/api/internal/aftersales/by-order/%s", orderID), nil, &afterSaleResult); err == nil {
+	if afterSaleResult, err := serviceclient.GetAfterSalesByOrder(s.DB, orderID); err == nil {
 		detail.AfterSales = afterSaleResult.AfterSales
 		detail.RefundOrders = afterSaleResult.RefundOrders
 	}
 
-	var reservations []models.InventoryReservation
-	if err := core.CallInternalService(s.DB, 8103, "GET", fmt.Sprintf("/api/internal/inventory/reservations/%s", orderID), nil, &reservations); err == nil {
+	if reservations, err := serviceclient.ListInventoryReservations(s.DB, orderID); err == nil {
 		detail.Reservations = reservations
 	}
 
@@ -280,8 +251,8 @@ func enrichItemsWithCache(db *gorm.DB, items []models.OrderItem, cache map[uint]
 			items[i].Sku = sku
 			continue
 		}
-		var sku models.Sku
-		if err := core.CallInternalService(db, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", skuID), nil, &sku); err != nil {
+		sku, err := serviceclient.GetProductSku(db, skuID)
+		if err != nil {
 			continue
 		}
 		cache[skuID] = sku
@@ -320,6 +291,155 @@ func (s Service) ShipOrder(orderID, trackingNo, carrier string) error {
 			return err
 		}
 		return appendStateLog(tx, order.ID, fromStatus, models.OrderStatusShipped, 0, "ORDER_SHIPPED", "订单发货")
+	})
+}
+
+type SeckillCreateRequest struct {
+	OrderID     string
+	UserID      uint
+	SkuID       uint
+	Price       int
+	Quantity    int
+	PayExpireAt time.Time
+}
+
+type RefundCompleteItem struct {
+	OrderItemID uint
+	Amount      int
+}
+
+func (s Service) ListExpiredPendingOrders(limit int) ([]string, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 100
+	}
+	var orders []models.Order
+	if err := s.DB.Select("id").
+		Where("status = ? AND pay_expire_at IS NOT NULL AND pay_expire_at < ?", models.OrderStatusPendingPayment, time.Now()).
+		Limit(limit).
+		Find(&orders).Error; err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(orders))
+	for _, order := range orders {
+		ids = append(ids, order.ID)
+	}
+	return ids, nil
+}
+
+func (s Service) CreateSeckillOrder(req SeckillCreateRequest) error {
+	if req.OrderID == "" || req.UserID == 0 || req.SkuID == 0 || req.Price <= 0 || req.Quantity <= 0 {
+		return fmt.Errorf("invalid seckill order request")
+	}
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var existing models.Order
+		if err := tx.First(&existing, "id = ?", req.OrderID).Error; err == nil {
+			return nil
+		} else if err != gorm.ErrRecordNotFound {
+			return err
+		}
+
+		total := req.Price * req.Quantity
+		order := models.Order{
+			ID:                req.OrderID,
+			UserID:            req.UserID,
+			TotalAmount:       total,
+			GoodsOriginAmount: total,
+			PayableAmount:     total,
+			Status:            models.OrderStatusPendingPayment,
+			PayStatus:         models.PayStatusUnpaid,
+			AfterSaleStatus:   models.AfterSaleStatusNone,
+			ReceiverName:      "秒杀快捷收货",
+			ReceiverPhone:     "13800000000",
+			ReceiverAddr:      "虚拟网络秒杀节点",
+			PayExpireAt:       &req.PayExpireAt,
+			Items: []models.OrderItem{{
+				SkuID:         req.SkuID,
+				Price:         req.Price,
+				Quantity:      req.Quantity,
+				OriginAmount:  total,
+				PayableAmount: total,
+			}},
+		}
+		if err := tx.Create(&order).Error; err != nil {
+			return err
+		}
+		return tx.Create(&models.OrderStateLog{
+			OrderID:      req.OrderID,
+			ToStatus:     models.OrderStatusPendingPayment,
+			OperatorType: 1,
+			OperatorID:   req.UserID,
+			Event:        "SECKILL_ORDER_CREATED",
+			Remark:       "秒杀订单创建并预扣 Redis 库存",
+		}).Error
+	})
+}
+
+func (s Service) CompleteRefund(orderID string, items []RefundCompleteItem, remark string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", orderID).Error; err != nil {
+			return err
+		}
+		if order.AfterSaleStatus == models.AfterSaleStatusRefunded && (order.PayStatus == models.PayStatusRefunded || order.PayStatus == models.PayStatusPartialRefunded) {
+			return nil
+		}
+		for _, item := range items {
+			result := tx.Model(&models.OrderItem{}).
+				Where("id = ? AND order_id = ? AND refunded_amount + ? <= payable_amount", item.OrderItemID, orderID, item.Amount).
+				Update("refunded_amount", gorm.Expr("refunded_amount + ?", item.Amount))
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return fmt.Errorf("订单行 %d 可退金额不足", item.OrderItemID)
+			}
+		}
+
+		var totalRefunded int64
+		if err := tx.Model(&models.OrderItem{}).
+			Where("order_id = ?", orderID).
+			Select("COALESCE(SUM(refunded_amount), 0)").
+			Scan(&totalRefunded).Error; err != nil {
+			return err
+		}
+		fromStatus := order.Status
+		if int(totalRefunded) >= order.TotalAmount {
+			order.Status = models.OrderStatusRefunded
+			order.PayStatus = models.PayStatusRefunded
+		} else {
+			if order.CompletedAt != nil {
+				order.Status = models.OrderStatusCompleted
+			} else if order.ShippedAt != nil {
+				order.Status = models.OrderStatusShipped
+			} else {
+				order.Status = models.OrderStatusPaid
+			}
+			order.PayStatus = models.PayStatusPartialRefunded
+		}
+		order.AfterSaleStatus = models.AfterSaleStatusRefunded
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		return appendStateLog(tx, order.ID, fromStatus, order.Status, 0, "AFTERSALE_APPROVED", remark)
+	})
+}
+
+func (s Service) RejectRefund(orderID string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", orderID).Error; err != nil {
+			return err
+		}
+		if order.AfterSaleStatus == models.AfterSaleStatusRejected {
+			return nil
+		}
+		fromStatus := order.Status
+		order.Status = models.OrderStatusRefundRejected
+		order.AfterSaleStatus = models.AfterSaleStatusRejected
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		return appendStateLog(tx, order.ID, fromStatus, models.OrderStatusRefundRejected, 0, "AFTERSALE_REJECTED", "商家拒绝退款申请")
 	})
 }
 

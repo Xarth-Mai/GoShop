@@ -21,6 +21,18 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Install proto tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+
+      - name: Check generated proto code
+        run: |
+          ./scripts/gen_proto.sh
+          git diff --exit-code api/gen
+
       - name: Go test
         run: |
           export GOCACHE=/tmp/goshop-go-build
@@ -38,6 +50,17 @@ jobs:
       - name: Frontend build
         working-directory: web
         run: bun run build
+
+      - name: Docker image build
+        run: docker build -t goshop:test .
+
+      - name: Kubernetes manifest dry-run
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - name: Check Kubernetes manifests
+        run: kubectl apply --dry-run=client -f deploy/k8s
 
   microservice_smoke:
     needs: backend_frontend

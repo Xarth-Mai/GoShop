@@ -33,6 +33,7 @@ go.work.sum
 
 # Project
 config.yaml
+!deploy/k8s/config.yaml
 goshop
 GoShop
 

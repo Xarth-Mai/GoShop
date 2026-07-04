@@ -1,12 +1,12 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -96,8 +96,7 @@ func AdminGetOrderDetail(c *gin.Context) {
 	// Enrich items with SKU details
 	var enrichItems []models.OrderItem
 	for _, item := range order.Items {
-		var sku models.Sku
-		if err := core.CallInternalService(core.DB, 8102, "GET", fmt.Sprintf("/api/internal/products/%d", item.SkuID), nil, &sku); err == nil {
+		if sku, err := serviceclient.GetProductSku(core.DB, item.SkuID); err == nil {
 			item.Sku = sku
 		}
 		enrichItems = append(enrichItems, item)
@@ -109,20 +108,15 @@ func AdminGetOrderDetail(c *gin.Context) {
 	core.DB.Where("order_id = ?", orderID).Order("created_at asc").Find(&stateLogs)
 
 	// Load payment order if any
-	var paymentOrder models.PaymentOrder
 	var paymentOrderPtr *models.PaymentOrder
-	if err := core.CallInternalService(core.DB, 8106, "GET", fmt.Sprintf("/api/internal/payments/by-order/%s", orderID), nil, &paymentOrder); err == nil {
+	if paymentOrder, err := serviceclient.GetPaymentByOrder(core.DB, orderID); err == nil {
 		paymentOrderPtr = &paymentOrder
 	}
 
 	// Load aftersale orders if any
 	var afterSales []models.AfterSaleOrder
 	var refundOrders []models.RefundOrder
-	var afterSaleResult struct {
-		AfterSales   []models.AfterSaleOrder `json:"afterSales"`
-		RefundOrders []models.RefundOrder    `json:"refundOrders"`
-	}
-	if err := core.CallInternalService(core.DB, 8107, "GET", fmt.Sprintf("/api/internal/aftersales/by-order/%s", orderID), nil, &afterSaleResult); err == nil {
+	if afterSaleResult, err := serviceclient.GetAfterSalesByOrder(core.DB, orderID); err == nil {
 		afterSales = afterSaleResult.AfterSales
 		refundOrders = afterSaleResult.RefundOrders
 	}

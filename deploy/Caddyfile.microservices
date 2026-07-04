@@ -13,7 +13,7 @@
 
     @user path /api/auth/* /api/addresses /api/addresses/* /api/user/profile /api/admin/users /api/admin/users/*
     handle @user {
-        reverse_proxy 127.0.0.1:8101 {
+        reverse_proxy {$GOSHOP_USER_HTTP_UPSTREAM:127.0.0.1:8101} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -22,7 +22,7 @@
 
     @product path /api/categories /api/categories/tree /api/products /api/products/* /api/products/*/reviews /api/reviews /api/admin/reviews /api/admin/reviews/* /api/admin/products /api/admin/products/* /api/admin/skus/*
     handle @product {
-        reverse_proxy 127.0.0.1:8102 {
+        reverse_proxy {$GOSHOP_PRODUCT_HTTP_UPSTREAM:127.0.0.1:8102} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -31,7 +31,7 @@
 
     @inventory path /api/seckill
     handle @inventory {
-        reverse_proxy 127.0.0.1:8103 {
+        reverse_proxy {$GOSHOP_INVENTORY_HTTP_UPSTREAM:127.0.0.1:8103} {
             health_uri /health
             health_interval 5s
             health_timeout 2s
@@ -40,7 +40,7 @@
 
     @promotion path /api/coupons /api/user-coupons /api/user-coupons/*
     handle @promotion {
-        reverse_proxy 127.0.0.1:8104 {
+        reverse_proxy {$GOSHOP_PROMOTION_HTTP_UPSTREAM:127.0.0.1:8104} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -49,7 +49,7 @@
 
     @aftersale path /api/orders/*/refund /api/orders/*/refund/audit /api/admin/orders/*/refund/audit /api/admin/refunds
     handle @aftersale {
-        reverse_proxy 127.0.0.1:8107 {
+        reverse_proxy {$GOSHOP_AFTERSALE_HTTP_UPSTREAM:127.0.0.1:8107} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -58,7 +58,7 @@
 
     @order path /api/checkout/* /api/orders /api/orders/* /api/metrics /api/admin/orders /api/admin/orders/* /api/admin/dashboard/stats /api/admin/engine/metrics
     handle @order {
-        reverse_proxy 127.0.0.1:8105 {
+        reverse_proxy {$GOSHOP_ORDER_HTTP_UPSTREAM:127.0.0.1:8105} {
             health_uri /health
             health_interval 5s
             health_timeout 2s
@@ -67,7 +67,7 @@
 
     @payment path /api/pay /api/payments /api/payments/* /api/admin/finance/reconciliation
     handle @payment {
-        reverse_proxy 127.0.0.1:8106 {
+        reverse_proxy {$GOSHOP_PAYMENT_HTTP_UPSTREAM:127.0.0.1:8106} {
             health_uri /health
             health_interval 5s
             health_timeout 2s
@@ -76,7 +76,7 @@
 
     @cart path /api/cart /api/cart/*
     handle @cart {
-        reverse_proxy 127.0.0.1:8108 {
+        reverse_proxy {$GOSHOP_CART_HTTP_UPSTREAM:127.0.0.1:8108} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -85,7 +85,7 @@
 
     @scheduler path /health /metrics
     handle @scheduler {
-        reverse_proxy 127.0.0.1:8109 {
+        reverse_proxy {$GOSHOP_SCHEDULER_HTTP_UPSTREAM:127.0.0.1:8109} {
             health_uri /health
             health_interval 10s
             health_timeout 2s
@@ -108,7 +108,7 @@
 
 
     handle {
-        root * /opt/GoShop/web/dist
+        root * {$GOSHOP_WEB_ROOT:/opt/GoShop/web/dist}
         try_files {path} /index.html
         file_server
     }

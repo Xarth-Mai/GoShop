@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -37,16 +38,15 @@ type cartProductSummary struct {
 }
 
 func fetchCartProductSummary(skuID uint) (cartProductSummary, error) {
-	var summary cartProductSummary
-	err := core.CallInternalService(
-		core.DB,
-		8102,
-		http.MethodGet,
-		"/api/internal/products/"+strconv.Itoa(int(skuID))+"/cart-summary",
-		nil,
-		&summary,
-	)
-	return summary, err
+	summary, err := serviceclient.GetProductCartSummary(core.DB, skuID)
+	return cartProductSummary{
+		SkuID:   summary.SkuID,
+		SpuID:   summary.SpuID,
+		SpuName: summary.SpuName,
+		SkuName: summary.SkuName,
+		Price:   summary.Price,
+		Image:   summary.Image,
+	}, err
 }
 
 // GetCart 获取当前用户的云端购物车

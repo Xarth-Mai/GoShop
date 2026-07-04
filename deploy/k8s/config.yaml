@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: goshop-config
+  namespace: goshop
+data:
+  config.yaml: |
+    server:
+      port: 3233
+      grpc_port: 0
+      mode: "release"
+      internal_token: ""
+    database:
+      max_idle_conns: 10
+      max_open_conns: 100
+      conn_max_lifetime: 3600
+      services: {}
+    redis:
+      addr: ""
+      password: ""
+      db: 0
+      pool_size: 20
+    jwt:
+      secret: ""
+      expire: 7200
+      refresh_expire: 604800
+    nats:
+      url: ""
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: goshop-env
+  namespace: goshop
+data:
+  GOSHOP_CONFIG: /app/config/config.yaml
+  GOSHOP_POSTGRES_HOST: postgres.example.internal
+  GOSHOP_POSTGRES_PORT: "5432"
+  GOSHOP_POSTGRES_USER: goshop
+  GOSHOP_POSTGRES_SSLMODE: disable
+  GOSHOP_DB_NAME_PREFIX: goshop
+  GOSHOP_REDIS_ADDR: valkey.example.internal:6379
+  GOSHOP_NATS_URL: nats://nats.example.internal:4222
+  GOSHOP_USER_HTTP_ADDR: goshop-user-service:8101
+  GOSHOP_PRODUCT_HTTP_ADDR: goshop-product-service:8102
+  GOSHOP_INVENTORY_HTTP_ADDR: goshop-inventory-service:8103
+  GOSHOP_PROMOTION_HTTP_ADDR: goshop-promotion-service:8104
+  GOSHOP_ORDER_HTTP_ADDR: goshop-order-service:8105
+  GOSHOP_PAYMENT_HTTP_ADDR: goshop-payment-service:8106
+  GOSHOP_AFTERSALE_HTTP_ADDR: goshop-aftersale-service:8107
+  GOSHOP_CART_HTTP_ADDR: goshop-cart-service:8108
+  GOSHOP_SCHEDULER_HTTP_ADDR: goshop-scheduler-service:8109
+  GOSHOP_USER_GRPC_ADDR: goshop-user-service:9101
+  GOSHOP_PRODUCT_GRPC_ADDR: goshop-product-service:9102
+  GOSHOP_INVENTORY_GRPC_ADDR: goshop-inventory-service:9103
+  GOSHOP_PROMOTION_GRPC_ADDR: goshop-promotion-service:9104
+  GOSHOP_ORDER_GRPC_ADDR: goshop-order-service:9105
+  GOSHOP_PAYMENT_GRPC_ADDR: goshop-payment-service:9106
+  GOSHOP_AFTERSALE_GRPC_ADDR: goshop-aftersale-service:9107
+  GOSHOP_CART_GRPC_ADDR: goshop-cart-service:9108
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: goshop-secret
+  namespace: goshop
+type: Opaque
+stringData:
+  GOSHOP_INTERNAL_TOKEN: change-me-internal-token
+  GOSHOP_JWT_SECRET: change-me-jwt-secret
+  GOSHOP_DB_PASSWORD: change-me-postgres-password
+  GOSHOP_REDIS_PASSWORD: ""

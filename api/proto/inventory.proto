@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package goshop.inventory.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "GoShop/api/gen/inventorypb;inventorypb";
+
+service InventoryInternalService {
+  rpc ReserveStock(ReserveStockRequest) returns (InventoryStatusResponse);
+  rpc ReleaseStock(ReleaseStockRequest) returns (InventoryStatusResponse);
+  rpc RestockStock(RestockStockRequest) returns (InventoryStatusResponse);
+  rpc ListReservations(ListReservationsRequest) returns (ListReservationsResponse);
+  rpc GetSkuInventory(GetSkuInventoryRequest) returns (SkuInventory);
+}
+
+message ReserveStockRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+  repeated ReserveItem items = 3;
+}
+
+message ReserveItem {
+  uint64 sku_id = 1;
+  int32 qty = 2;
+}
+
+message ReleaseStockRequest {
+  string order_id = 1;
+}
+
+message RestockStockRequest {
+  string order_id = 1;
+  repeated RestockItem items = 2;
+}
+
+message RestockItem {
+  uint64 sku_id = 1;
+  int32 quantity = 2;
+}
+
+message ListReservationsRequest {
+  string order_id = 1;
+}
+
+message InventoryReservation {
+  string id = 1;
+  string order_id = 2;
+  uint64 user_id = 3;
+  uint64 sku_id = 4;
+  int32 quantity = 5;
+  int32 status = 6;
+  google.protobuf.Timestamp expire_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message ListReservationsResponse {
+  repeated InventoryReservation reservations = 1;
+}
+
+message GetSkuInventoryRequest {
+  uint64 sku_id = 1;
+}
+
+message SkuInventory {
+  int32 available = 1;
+}
+
+message InventoryStatusResponse {
+  string status = 1;
+}

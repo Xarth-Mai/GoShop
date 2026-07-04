@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goshop-gateway
+  namespace: goshop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goshop-gateway
+  template:
+    metadata:
+      labels:
+        app: goshop-gateway
+    spec:
+      containers:
+        - name: caddy
+          image: ghcr.io/your-org/goshop:latest
+          imagePullPolicy: IfNotPresent
+          command: ["caddy"]
+          args: ["run", "--config", "/etc/caddy/Caddyfile"]
+          env:
+            - name: GOSHOP_WEB_ROOT
+              value: /app/web/dist
+            - name: GOSHOP_USER_HTTP_UPSTREAM
+              value: goshop-user-service:8101
+            - name: GOSHOP_PRODUCT_HTTP_UPSTREAM
+              value: goshop-product-service:8102
+            - name: GOSHOP_INVENTORY_HTTP_UPSTREAM
+              value: goshop-inventory-service:8103
+            - name: GOSHOP_PROMOTION_HTTP_UPSTREAM
+              value: goshop-promotion-service:8104
+            - name: GOSHOP_ORDER_HTTP_UPSTREAM
+              value: goshop-order-service:8105
+            - name: GOSHOP_PAYMENT_HTTP_UPSTREAM
+              value: goshop-payment-service:8106
+            - name: GOSHOP_AFTERSALE_HTTP_UPSTREAM
+              value: goshop-aftersale-service:8107
+            - name: GOSHOP_CART_HTTP_UPSTREAM
+              value: goshop-cart-service:8108
+            - name: GOSHOP_SCHEDULER_HTTP_UPSTREAM
+              value: goshop-scheduler-service:8109
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /gateway-health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /gateway-health
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-gateway
+  namespace: goshop
+spec:
+  type: LoadBalancer
+  selector:
+    app: goshop-gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

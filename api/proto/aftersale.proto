@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package goshop.aftersale.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "GoShop/api/gen/aftersalepb;aftersalepb";
+
+service AfterSaleInternalService {
+  rpc GetAfterSalesByOrder(GetAfterSalesByOrderRequest) returns (GetAfterSalesByOrderResponse);
+  rpc GetPendingAfterSaleCount(GetPendingAfterSaleCountRequest) returns (PendingAfterSaleCount);
+  rpc ListAllRefunds(ListAllRefundsRequest) returns (ListAllRefundsResponse);
+}
+
+message GetAfterSalesByOrderRequest {
+  string order_id = 1;
+}
+
+message GetPendingAfterSaleCountRequest {}
+
+message ListAllRefundsRequest {}
+
+message AfterSaleOrder {
+  string id = 1;
+  string order_id = 2;
+  uint64 user_id = 3;
+  int32 type = 4;
+  int32 status = 5;
+  string reason = 6;
+  string proof_urls = 7;
+  int64 apply_amount = 8;
+  int64 approved_amount = 9;
+  string refund_id = 10;
+  string return_tracking_no = 11;
+  int32 version = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  repeated AfterSaleItem items = 15;
+}
+
+message AfterSaleItem {
+  uint64 id = 1;
+  string after_sale_id = 2;
+  uint64 order_item_id = 3;
+  uint64 sku_id = 4;
+  int32 quantity = 5;
+  int64 max_refundable_amount = 6;
+  int64 apply_amount = 7;
+  int64 approved_amount = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+message RefundOrder {
+  string id = 1;
+  string payment_order_id = 2;
+  string order_id = 3;
+  string after_sale_id = 4;
+  int64 amount = 5;
+  string reason = 6;
+  int32 status = 7;
+  string channel_refund_no = 8;
+  string idempotency_key = 9;
+  google.protobuf.Timestamp refunded_at = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message GetAfterSalesByOrderResponse {
+  repeated AfterSaleOrder after_sales = 1;
+  repeated RefundOrder refund_orders = 2;
+}
+
+message PendingAfterSaleCount {
+  int64 count = 1;
+}
+
+message ListAllRefundsResponse {
+  repeated RefundOrder refund_orders = 1;
+}

@@ -2,6 +2,7 @@ package outbox_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -39,6 +40,7 @@ func TestNatsRecoveryAndOutboxRetry(t *testing.T) {
 		AggregateType: "order",
 		AggregateID:   "10001",
 		EventType:     "created",
+		RequestID:     "rid-outbox-publish",
 		Payload:       `{"orderId":"10001"}`,
 		Status:        models.OutboxStatusPending,
 		NextRetryAt:   time.Now().Add(-1 * time.Minute), // 确保在当前时间之前
@@ -80,6 +82,13 @@ func TestNatsRecoveryAndOutboxRetry(t *testing.T) {
 			publishedCalled = true
 			if subj != "goshop.events.order.created" {
 				t.Errorf("expected subject 'goshop.events.order.created', got '%s'", subj)
+			}
+			var msg map[string]interface{}
+			if err := json.Unmarshal(data, &msg); err != nil {
+				t.Fatalf("published message is not JSON: %v", err)
+			}
+			if msg["request_id"] != "rid-outbox-publish" {
+				t.Fatalf("expected published request_id, got %v", msg["request_id"])
 			}
 			return nil, nil
 		},

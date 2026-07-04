@@ -44,6 +44,54 @@ func TestNoStoreAPIMiddleware(t *testing.T) {
 	}
 }
 
+func TestRequestIDMiddleware(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("keeps incoming request id", func(t *testing.T) {
+		r := gin.New()
+		r.Use(RequestIDMiddleware())
+		r.GET("/ping", func(c *gin.Context) {
+			if got := c.GetString(RequestIDContextKey); got != "rid-123" {
+				t.Fatalf("gin request id=%q", got)
+			}
+			if got := RequestIDFromContext(c.Request.Context()); got != "rid-123" {
+				t.Fatalf("context request id=%q", got)
+			}
+			if got := CurrentRequestID(); got != "rid-123" {
+				t.Fatalf("current request id=%q", got)
+			}
+			c.Status(http.StatusOK)
+		})
+
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.Header.Set("Request-Id", "rid-123")
+		r.ServeHTTP(w, req)
+
+		if got := w.Header().Get(RequestIDHeader); got != "rid-123" {
+			t.Fatalf("response request id=%q", got)
+		}
+	})
+
+	t.Run("generates missing request id", func(t *testing.T) {
+		r := gin.New()
+		r.Use(RequestIDMiddleware())
+		r.GET("/ping", func(c *gin.Context) {
+			if c.GetString(RequestIDContextKey) == "" {
+				t.Fatal("missing gin request id")
+			}
+			c.Status(http.StatusOK)
+		})
+
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ping", nil))
+
+		if got := w.Header().Get(RequestIDHeader); got == "" {
+			t.Fatal("missing response request id")
+		}
+	})
+}
+
 func TestAuthMiddlewareRejectsFrozenUser(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

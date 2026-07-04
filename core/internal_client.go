@@ -13,6 +13,7 @@ import (
 
 	"GoShop/models"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -27,7 +28,7 @@ func CallInternalService(db *gorm.DB, targetPort int, method, path string, reqBo
 		return fallbackLocal(db, targetPort, method, path, reqBody, respDest)
 	}
 
-	url := fmt.Sprintf("http://127.0.0.1:%d%s", targetPort, path)
+	url := fmt.Sprintf("http://%s%s", internalHTTPAddr(targetPort), path)
 
 	var req *http.Request
 	var err error
@@ -35,24 +36,30 @@ func CallInternalService(db *gorm.DB, targetPort int, method, path string, reqBo
 	if reqBody != nil {
 		raw, err := json.Marshal(reqBody)
 		if err != nil {
-			return err
+			return internalCallError("internal request marshal failed", method, path, targetPort, 0, err)
 		}
 		req, err = http.NewRequest(method, url, bytes.NewBuffer(raw))
 	} else {
 		req, err = http.NewRequest(method, url, nil)
 	}
 	if err != nil {
-		return err
+		return internalCallError("internal request build failed", method, path, targetPort, 0, err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Internal-Token", InternalToken)
+	if requestID := requestIDFromDB(db); requestID != "" {
+		req.Header.Set(RequestIDHeader, requestID)
+	}
 
 	// 设置 5 秒超时保护
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		// 网络不可达（Dial Refused等），自动触发单元测试与单体开发下的【自愈本地降级】
+		if Logger != nil {
+			Logger.Warn("Internal HTTP-RPC unavailable, using local fallback", zap.String("method", method), zap.String("path", path), zap.Int("targetPort", targetPort), zap.Error(err))
+		}
 		return fallbackLocal(db, targetPort, method, path, reqBody, respDest)
 	}
 	defer resp.Body.Close()
@@ -61,16 +68,65 @@ func CallInternalService(db *gorm.DB, targetPort int, method, path string, reqBo
 		var errData map[string]interface{}
 		_ = json.NewDecoder(resp.Body).Decode(&errData)
 		if errData != nil && errData["error"] != nil {
-			return fmt.Errorf("internal call failed: %v", errData["error"])
+			return fmt.Errorf("internal call failed: method=%s path=%s targetPort=%d status=%d error=%v", method, path, targetPort, resp.StatusCode, errData["error"])
 		}
-		return fmt.Errorf("internal service call failed with status: %d", resp.StatusCode)
+		return fmt.Errorf("internal service call failed: method=%s path=%s targetPort=%d status=%d", method, path, targetPort, resp.StatusCode)
 	}
 
 	if respDest != nil {
-		return json.NewDecoder(resp.Body).Decode(respDest)
+		if err := json.NewDecoder(resp.Body).Decode(respDest); err != nil {
+			return internalCallError("internal response decode failed", method, path, targetPort, resp.StatusCode, err)
+		}
 	}
 
 	return nil
+}
+
+func internalCallError(msg, method, path string, targetPort, status int, err error) error {
+	return fmt.Errorf("%s: method=%s path=%s targetPort=%d status=%d: %w", msg, method, path, targetPort, status, err)
+}
+
+func internalHTTPAddr(targetPort int) string {
+	if key := internalHTTPAddrEnv(targetPort); key != "" {
+		if addr := os.Getenv(key); addr != "" {
+			return addr
+		}
+	}
+	return "127.0.0.1:" + strconv.Itoa(targetPort)
+}
+
+func internalHTTPAddrEnv(targetPort int) string {
+	switch targetPort {
+	case 8101:
+		return "GOSHOP_USER_HTTP_ADDR"
+	case 8102:
+		return "GOSHOP_PRODUCT_HTTP_ADDR"
+	case 8103:
+		return "GOSHOP_INVENTORY_HTTP_ADDR"
+	case 8104:
+		return "GOSHOP_PROMOTION_HTTP_ADDR"
+	case 8105:
+		return "GOSHOP_ORDER_HTTP_ADDR"
+	case 8106:
+		return "GOSHOP_PAYMENT_HTTP_ADDR"
+	case 8107:
+		return "GOSHOP_AFTERSALE_HTTP_ADDR"
+	case 8108:
+		return "GOSHOP_CART_HTTP_ADDR"
+	case 8109:
+		return "GOSHOP_SCHEDULER_HTTP_ADDR"
+	default:
+		return ""
+	}
+}
+
+func requestIDFromDB(db *gorm.DB) string {
+	if db != nil && db.Statement != nil {
+		if requestID := RequestIDFromContext(db.Statement.Context); requestID != "" {
+			return requestID
+		}
+	}
+	return CurrentRequestID()
 }
 
 // fallbackLocal 本地自愈降级处理器（用于开发期和单元测试期间直接读取数据库，完全摆脱对具体业务包导入的依赖以防循环引用）

@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package goshop.product.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "GoShop/api/gen/productpb;productpb";
+
+service ProductInternalService {
+  rpc GetSku(GetSkuRequest) returns (Sku);
+  rpc GetCartSummary(GetCartSummaryRequest) returns (ProductCartSummary);
+  rpc ListReviewsByOrder(ListReviewsByOrderRequest) returns (ListReviewsByOrderResponse);
+}
+
+message GetSkuRequest {
+  uint64 sku_id = 1;
+}
+
+message GetCartSummaryRequest {
+  uint64 sku_id = 1;
+}
+
+message ListReviewsByOrderRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+}
+
+message Sku {
+  uint64 id = 1;
+  uint64 spu_id = 2;
+  string title = 3;
+  string specs = 4;
+  int64 price = 5;
+  int32 stock = 6;
+  int32 sales_volume = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  Spu spu = 10;
+}
+
+message Spu {
+  uint64 id = 1;
+  uint64 category_id = 2;
+  string name = 3;
+  string subtitle = 4;
+  string description = 5;
+  string main_image = 6;
+  string images = 7;
+  string detail_html = 8;
+  int32 status = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message ProductCartSummary {
+  uint64 sku_id = 1;
+  uint64 spu_id = 2;
+  string spu_name = 3;
+  string sku_name = 4;
+  string category_name = 5;
+  int64 price = 6;
+  string image = 7;
+}
+
+message ProductReview {
+  uint64 id = 1;
+  uint64 user_id = 2;
+  string username = 3;
+  uint64 spu_id = 4;
+  uint64 sku_id = 5;
+  string order_id = 6;
+  int32 rating = 7;
+  string comment = 8;
+  string images = 9;
+  int32 status = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message ListReviewsByOrderResponse {
+  repeated ProductReview reviews = 1;
+}

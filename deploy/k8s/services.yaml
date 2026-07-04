@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-user-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-user-service
+  ports:
+    - name: http
+      port: 8101
+      targetPort: http
+    - name: grpc
+      port: 9101
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-product-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-product-service
+  ports:
+    - name: http
+      port: 8102
+      targetPort: http
+    - name: grpc
+      port: 9102
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-inventory-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-inventory-service
+  ports:
+    - name: http
+      port: 8103
+      targetPort: http
+    - name: grpc
+      port: 9103
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-promotion-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-promotion-service
+  ports:
+    - name: http
+      port: 8104
+      targetPort: http
+    - name: grpc
+      port: 9104
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-order-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-order-service
+  ports:
+    - name: http
+      port: 8105
+      targetPort: http
+    - name: grpc
+      port: 9105
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-payment-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-payment-service
+  ports:
+    - name: http
+      port: 8106
+      targetPort: http
+    - name: grpc
+      port: 9106
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-aftersale-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-aftersale-service
+  ports:
+    - name: http
+      port: 8107
+      targetPort: http
+    - name: grpc
+      port: 9107
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-cart-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-cart-service
+  ports:
+    - name: http
+      port: 8108
+      targetPort: http
+    - name: grpc
+      port: 9108
+      targetPort: grpc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: goshop-scheduler-service
+  namespace: goshop
+spec:
+  type: ClusterIP
+  selector:
+    app: goshop-scheduler-service
+  ports:
+    - name: http
+      port: 8109
+      targetPort: http
+    - name: grpc
+      port: 9109
+      targetPort: grpc

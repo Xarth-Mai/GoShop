@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package goshop.cart.v1;
+
+option go_package = "GoShop/api/gen/cartpb;cartpb";
+
+service CartInternalService {
+  rpc ClearItems(ClearItemsRequest) returns (CartStatusResponse);
+}
+
+message ClearItemsRequest {
+  uint64 user_id = 1;
+  repeated uint64 sku_ids = 2;
+}
+
+message CartStatusResponse {
+  string status = 1;
+}

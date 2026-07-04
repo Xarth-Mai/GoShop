@@ -14,6 +14,7 @@ type OutboxEvent struct {
 	AggregateType string     `gorm:"column:aggregate_type;type:varchar(64);not null;index" json:"aggregateType"`
 	AggregateID   string     `gorm:"column:aggregate_id;type:varchar(128);not null;index" json:"aggregateId"`
 	EventType     string     `gorm:"column:event_type;type:varchar(64);not null;index" json:"eventType"`
+	RequestID     string     `gorm:"column:request_id;type:varchar(128);index" json:"requestId"`
 	Payload       string     `gorm:"column:payload;type:text;not null" json:"payload"`
 	Status        int        `gorm:"column:status;default:0;not null;index" json:"status"`
 	RetryCount    int        `gorm:"column:retry_count;default:0;not null" json:"retryCount"`

@@ -1,6 +1,13 @@
 package core_test
 
 import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -377,4 +384,71 @@ func TestCallInternalService_Fallback(t *testing.T) {
 			t.Errorf("expected expired order ID %s to be in list: %v", orderID, expiredIDs)
 		}
 	})
+}
+
+func TestCallInternalService_ErrorIncludesContext(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get(core.RequestIDHeader); got != "rid-http" {
+			t.Errorf("request id header=%q", got)
+		}
+		http.Error(w, `{"error":"boom"}`, http.StatusTeapot)
+	}))
+	server.Listener = lis
+	server.Start()
+	defer server.Close()
+
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("parse server url: %v", err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatalf("parse server port: %v", err)
+	}
+
+	db := testutil.SetupTestDB(t).WithContext(core.ContextWithRequestID(context.Background(), "rid-http"))
+	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
+	err = core.CallInternalService(db, port, "POST", "/api/internal/boom", map[string]string{"x": "y"}, nil)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	got := err.Error()
+	for _, want := range []string{"method=POST", "path=/api/internal/boom", "targetPort=" + strconv.Itoa(port), "status=418"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("expected %q in error %q", want, got)
+		}
+	}
+}
+
+func TestCallInternalServiceUsesHTTPAddrOverride(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/internal/promotion/candidates" {
+			t.Fatalf("path=%s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	server.Listener = lis
+	server.Start()
+	defer server.Close()
+
+	u, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("parse server url: %v", err)
+	}
+	t.Setenv("GOSHOP_PROMOTION_HTTP_ADDR", "127.0.0.1:"+u.Port())
+	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
+
+	var out []map[string]interface{}
+	if err := core.CallInternalService(nil, 8104, "POST", "/api/internal/promotion/candidates", map[string]interface{}{"userId": 1}, &out); err != nil {
+		t.Fatalf("CallInternalService with override: %v", err)
+	}
 }

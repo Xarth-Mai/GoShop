@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package goshop.order.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "GoShop/api/gen/orderpb;orderpb";
+
+service OrderInternalService {
+  rpc CreateSeckillOrder(CreateSeckillOrderRequest) returns (OrderStatusResponse);
+  rpc GetPaymentSource(GetPaymentSourceRequest) returns (OrderPaymentSource);
+  rpc GetRefundSource(GetRefundSourceRequest) returns (OrderRefundSource);
+  rpc GetReviewEligibility(GetReviewEligibilityRequest) returns (ReviewEligibility);
+  rpc CancelPendingOrder(CancelPendingOrderRequest) returns (CancelPendingOrderResponse);
+  rpc ListExpiredPendingOrders(ListExpiredPendingOrdersRequest) returns (ListExpiredPendingOrdersResponse);
+  rpc ApplyRefund(ApplyRefundRequest) returns (OrderStatusResponse);
+  rpc CompleteRefund(CompleteRefundRequest) returns (OrderStatusResponse);
+  rpc RejectRefund(RejectRefundRequest) returns (OrderStatusResponse);
+  rpc ShipOrder(ShipOrderRequest) returns (OrderStatusResponse);
+}
+
+message CreateSeckillOrderRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+  uint64 sku_id = 3;
+  int64 price = 4;
+  int32 quantity = 5;
+  google.protobuf.Timestamp pay_expire_at = 6;
+}
+
+message GetPaymentSourceRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+}
+
+message OrderPaymentSource {
+  string order_id = 1;
+  uint64 user_id = 2;
+  int64 total_amount = 3;
+  int32 status = 4;
+  int32 pay_status = 5;
+  uint64 user_coupon_id = 6;
+  google.protobuf.Timestamp pay_expire_at = 7;
+}
+
+message GetRefundSourceRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+}
+
+message OrderRefundItem {
+  uint64 order_item_id = 1;
+  uint64 sku_id = 2;
+  int32 quantity = 3;
+  int64 payable_amount = 4;
+  int64 refunded_amount = 5;
+  int32 refundable_quantity = 6;
+  int64 refundable_amount = 7;
+}
+
+message OrderRefundSource {
+  string order_id = 1;
+  uint64 user_id = 2;
+  int64 total_amount = 3;
+  int32 status = 4;
+  int32 pay_status = 5;
+  int32 after_sale_status = 6;
+  repeated OrderRefundItem items = 7;
+}
+
+message GetReviewEligibilityRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+  uint64 sku_id = 3;
+}
+
+message ReviewEligibility {
+  bool eligible = 1;
+}
+
+message CancelPendingOrderRequest {
+  string order_id = 1;
+  string reason = 2;
+}
+
+message CancelPendingOrderResponse {
+  string order_id = 1;
+  int32 status = 2;
+  bool canceled = 3;
+}
+
+message ListExpiredPendingOrdersRequest {
+  int32 limit = 1;
+}
+
+message ListExpiredPendingOrdersResponse {
+  repeated string order_ids = 1;
+}
+
+message ApplyRefundRequest {
+  string order_id = 1;
+  uint64 user_id = 2;
+  string reason = 3;
+  string proof = 4;
+}
+
+message CompleteRefundRequest {
+  string order_id = 1;
+  repeated CompleteRefundItem items = 2;
+  string remark = 3;
+}
+
+message CompleteRefundItem {
+  uint64 order_item_id = 1;
+  int64 amount = 2;
+}
+
+message RejectRefundRequest {
+  string order_id = 1;
+}
+
+message ShipOrderRequest {
+  string order_id = 1;
+  string tracking_no = 2;
+  string carrier = 3;
+}
+
+message OrderStatusResponse {
+  string status = 1;
+}

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"GoShop/core"
 	"GoShop/internal/outbox"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -323,16 +323,8 @@ func (s Service) markPaid(tx *gorm.DB, source orderPaymentSource, payment models
 }
 
 func loadOrderPaymentSource(tx *gorm.DB, userID uint, orderID string) (orderPaymentSource, error) {
-	var source orderPaymentSource
-	err := core.CallInternalService(
-		tx,
-		8105,
-		"GET",
-		fmt.Sprintf("/api/internal/orders/%s/payment-source?userId=%d", orderID, userID),
-		nil,
-		&source,
-	)
-	return source, err
+	source, err := serviceclient.GetOrderPaymentSource(tx, userID, orderID)
+	return orderPaymentSource(source), err
 }
 
 func markPaidInSharedMonolithDB(tx *gorm.DB, source orderPaymentSource, payment models.PaymentOrder, event, remark string) error {

@@ -67,3 +67,37 @@ Tasks:
 Deliverable:
 
 - A short doc QA report and patches for confirmed drift only.
+
+## Prompt 5: gRPC And Kubernetes Verification
+
+You are working in `/home/lzzz/MyProjects/GoShop`. Verify the gRPC + K8s baseline without changing business behavior.
+
+Tasks:
+
+1. Run `GOCACHE=/tmp/goshop-go-build go test ./...`, `GOCACHE=/tmp/goshop-go-build go build ./...`, `cd web && bun run build`, and `./deploy/build.sh`.
+2. If Docker is available, run `docker build -t goshop:test .`.
+3. If kubectl is available, run `kubectl apply --dry-run=client -f deploy/k8s`.
+4. In a real K8s environment, apply `deploy/k8s` to an empty namespace, port-forward `svc/goshop-gateway`, and check `/gateway-health`, service `/ready`, and `/metrics`.
+5. Verify gRPC health for at least user/product/order/inventory services.
+
+Deliverable:
+
+- A concise verification report with exact commands, outputs, and environment gaps.
+- Do not mark K8s complete from YAML parsing alone.
+
+## Prompt 6: Request ID Trace QA
+
+You are working in `/home/lzzz/MyProjects/GoShop`. Verify request ID propagation across HTTP, gRPC, and NATS after the trace work lands.
+
+Tasks:
+
+1. Confirm inbound HTTP accepts `X-Request-Id` or generates one when absent.
+2. Confirm serviceclient gRPC calls reuse the same request id instead of creating unrelated ids.
+3. Confirm internal HTTP fallback forwards the same request id.
+4. Confirm outbox/NATS event payload or headers include the same request id where events are emitted from request handling.
+5. Run focused Go tests plus `GOCACHE=/tmp/goshop-go-build go test ./...`.
+
+Deliverable:
+
+- A short report listing the exact request id observed at each hop.
+- Patch only confirmed propagation bugs.

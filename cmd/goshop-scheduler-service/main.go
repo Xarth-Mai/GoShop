@@ -10,9 +10,10 @@ import (
 
 func main() {
 	app.RunService(app.ServiceOptions{
-		Name:        "goshop-scheduler-service",
-		DefaultPort: app.EnvInt("GOSHOP_SCHEDULER_PORT", 8109),
-		Background:  startBackgroundWorkers,
+		Name:            "goshop-scheduler-service",
+		DefaultPort:     app.EnvInt("GOSHOP_SCHEDULER_PORT", 8109),
+		DefaultGRPCPort: app.EnvInt("GOSHOP_SCHEDULER_GRPC_PORT", 9109),
+		Background:      startBackgroundWorkers,
 	})
 }
 

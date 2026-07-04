@@ -8,8 +8,11 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"GoShop/config"
@@ -17,6 +20,92 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+const (
+	RequestIDHeader     = "X-Request-Id"
+	RequestIDContextKey = "request_id"
+)
+
+type requestIDContextKey struct{}
+
+var requestIDCounter uint64
+
+// ponytail: bridges legacy handlers that call service clients with core.DB; remove when handlers pass request context explicitly.
+var goroutineRequestIDs sync.Map
+
+func NewRequestID() string {
+	return "req-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatUint(atomic.AddUint64(&requestIDCounter, 1), 36)
+}
+
+func ContextWithRequestID(ctx context.Context, requestID string) context.Context {
+	if ctx == nil || requestID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, requestIDContextKey{}, requestID)
+}
+
+func RequestIDFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if requestID, ok := ctx.Value(requestIDContextKey{}).(string); ok {
+		return requestID
+	}
+	return ""
+}
+
+func CurrentRequestID() string {
+	gid := currentGoroutineID()
+	if gid == 0 {
+		return ""
+	}
+	if requestID, ok := goroutineRequestIDs.Load(gid); ok {
+		if s, ok := requestID.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func RequestIDMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		requestID := firstRequestID(c)
+		if requestID == "" {
+			requestID = NewRequestID()
+		}
+		c.Set(RequestIDContextKey, requestID)
+		c.Request = c.Request.WithContext(ContextWithRequestID(c.Request.Context(), requestID))
+		c.Header(RequestIDHeader, requestID)
+		if gid := currentGoroutineID(); gid != 0 {
+			goroutineRequestIDs.Store(gid, requestID)
+			defer goroutineRequestIDs.Delete(gid)
+		}
+		c.Next()
+	}
+}
+
+func firstRequestID(c *gin.Context) string {
+	for _, header := range []string{"X-Request-Id", "X-Request-ID", "Request-Id"} {
+		if requestID := strings.TrimSpace(c.GetHeader(header)); requestID != "" {
+			return requestID
+		}
+	}
+	return ""
+}
+
+func currentGoroutineID() uint64 {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	fields := strings.Fields(string(buf[:n]))
+	if len(fields) < 2 {
+		return 0
+	}
+	id, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
 
 // ==========================================
 // 1. AuthMiddleware JWT 认证中间件

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package goshop.user.v1;
+
+option go_package = "GoShop/api/gen/userpb;userpb";
+
+service AddressService {
+  rpc GetAddressSnapshot(GetAddressSnapshotRequest) returns (AddressSnapshot);
+}
+
+message GetAddressSnapshotRequest {
+  uint64 address_id = 1;
+  uint64 user_id = 2;
+}
+
+message AddressSnapshot {
+  uint64 id = 1;
+  uint64 user_id = 2;
+  string receiver_name = 3;
+  string receiver_phone = 4;
+  string province = 5;
+  string city = 6;
+  string district = 7;
+  string detail_address = 8;
+  string full_address = 9;
+}

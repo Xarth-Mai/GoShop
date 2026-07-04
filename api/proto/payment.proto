@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package goshop.payment.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "GoShop/api/gen/paymentpb;paymentpb";
+
+service PaymentInternalService {
+  rpc GetPaymentByOrder(GetPaymentByOrderRequest) returns (PaymentOrder);
+}
+
+message GetPaymentByOrderRequest {
+  string order_id = 1;
+}
+
+message PaymentOrder {
+  string id = 1;
+  string order_id = 2;
+  uint64 user_id = 3;
+  int32 channel = 4;
+  int64 amount = 5;
+  string currency = 6;
+  int32 status = 7;
+  string channel_trade_no = 8;
+  string pay_url = 9;
+  string idempotency_key = 10;
+  google.protobuf.Timestamp paid_at = 11;
+  int32 version = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+}
