@@ -190,6 +190,9 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 	// 2. 启动模拟的订单微服务 HTTP 服务监听 8105 端口，响应 refund-source, refund-apply, refund-complete RPC 请求
 	orderListener, err := net.Listen("tcp", "127.0.0.1:8105")
 	if err != nil {
+		if strings.Contains(err.Error(), "address already in use") {
+			t.Skipf("127.0.0.1:8105 is already in use: %v", err)
+		}
 		t.Fatalf("Failed to listen on 127.0.0.1:8105: %v", err)
 	}
 	defer orderListener.Close()
@@ -234,6 +237,9 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 	// 3. 启动模拟的库存微服务 HTTP 服务监听 8103 端口，响应 inventory/restock RPC 请求
 	invListener, err := net.Listen("tcp", "127.0.0.1:8103")
 	if err != nil {
+		if strings.Contains(err.Error(), "address already in use") {
+			t.Skipf("127.0.0.1:8103 is already in use: %v", err)
+		}
 		t.Fatalf("Failed to listen on 127.0.0.1:8103: %v", err)
 	}
 	defer invListener.Close()

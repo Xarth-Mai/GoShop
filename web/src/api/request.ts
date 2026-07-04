@@ -67,9 +67,11 @@ function interceptResponseStatus(res: Response, path: string) {
 
   if (res.status === 401) {
     const authStore = useAuthStore()
-    authStore.logout()
-    useToastStore().show('登录已过期，请重新登录', 'warning')
-    router.push({ name: 'Login', query: { redirect: window.location.pathname } })
+    if (authStore.isLoggedIn) {
+      authStore.logout()
+      useToastStore().show('登录已过期，请重新登录', 'warning')
+      router.push({ name: window.location.pathname.startsWith('/admin') ? 'AdminLogin' : 'Login', query: { redirect: window.location.pathname } })
+    }
     return
   }
 

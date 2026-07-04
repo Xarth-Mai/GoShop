@@ -17,6 +17,7 @@ import (
 
 func TestProductReviewWorkflow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
 	db := testutil.SetupTestDB(t)
 
 	// Keep core.DB and core.ReplicaDB reference

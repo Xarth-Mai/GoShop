@@ -101,7 +101,7 @@ onMounted(fetchOrders)
   <section class="panel">
     <div class="panel-header-row">
       <h2>订单管理</h2>
-      <button class="primary-action" @click="router.push('/orders')">退款审核台</button>
+      <button class="primary-action" @click="router.push('/admin/refunds')">退款审核台</button>
     </div>
 
     <div class="filter-bar">

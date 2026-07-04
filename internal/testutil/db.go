@@ -11,6 +11,8 @@ import (
 )
 
 func SetupTestDB(t *testing.T) *gorm.DB {
+	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
+
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("Failed to connect database: %v", err)

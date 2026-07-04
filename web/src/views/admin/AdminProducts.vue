@@ -61,6 +61,11 @@ const initialSkuForm = ref({
   stock: 100
 })
 
+const responseMessage = async (res: Response, fallback: string) => {
+  const data = await res.json().catch(() => ({}))
+  return data.message || fallback
+}
+
 const fetchProducts = async () => {
   const res = await signedFetch(`/api/admin/products?page=${productsPage.value}&pageSize=10`)
   if (res.ok) {
@@ -126,34 +131,21 @@ const saveProduct = async () => {
   const isEdit = productForm.value.id > 0
   const url = isEdit ? `/api/admin/products/${productForm.value.id}` : '/api/admin/products'
   const method = isEdit ? 'PUT' : 'POST'
+  const payload = isEdit ? productForm.value : {
+    ...productForm.value,
+    skus: [initialSkuForm.value]
+  }
   const res = await signedFetch(url, {
     method,
-    body: JSON.stringify(productForm.value)
+    body: JSON.stringify(payload)
   })
   if (res.ok) {
-    const data = await res.json().catch(() => ({}))
-    const spuId = data.id || data.data?.id
-    let skuFailed = false
-    if (!isEdit) {
-      if (!spuId) {
-        skuFailed = true
-        toast.show('商品已保存，但无法创建初始规格', 'error')
-      } else {
-        const skuRes = await signedFetch(`/api/admin/products/${spuId}/skus`, {
-          method: 'POST',
-          body: JSON.stringify(initialSkuForm.value)
-        })
-        if (!skuRes.ok) {
-          skuFailed = true
-          toast.show('商品已保存，但初始规格创建失败', 'error')
-        }
-      }
-    }
-    if (!skuFailed) toast.show('保存商品成功', 'success')
+    await res.json().catch(() => ({}))
+    toast.show('保存商品成功', 'success')
     showProductDialog.value = false
     await fetchProducts()
   } else {
-    toast.show('保存商品失败', 'error')
+    toast.show(await responseMessage(res, '保存商品失败'), 'error')
   }
 }
 
@@ -220,7 +212,7 @@ const saveSku = async () => {
     showSkuDialog.value = false
     await fetchProducts()
   } else {
-    toast.show('保存规格失败', 'error')
+    toast.show(await responseMessage(res, '保存规格失败'), 'error')
   }
 }
 

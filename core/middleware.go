@@ -44,6 +44,26 @@ func AuthMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+		if DB == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+			c.Abort()
+			return
+		}
+		db := ReplicaDB
+		if db == nil {
+			db = DB
+		}
+		var user models.User
+		if err := db.Select("id", "status").First(&user, "id = ?", payload.UserID).Error; err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"message": "登录已失效，请重新登录"})
+			c.Abort()
+			return
+		}
+		if user.Status != 1 {
+			c.JSON(http.StatusUnauthorized, gin.H{"message": "账号已冻结，请联系管理员"})
+			c.Abort()
+			return
+		}
 
 		// 将用户信息存入上下文
 		c.Set("userId", payload.UserID)

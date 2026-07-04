@@ -46,6 +46,11 @@ func TestServiceRoutes(t *testing.T) {
 		assertRouteRegistered(t, routes, "GET", "/api/products/:id")
 		assertRouteRegistered(t, routes, "GET", "/api/products/:id/reviews")
 		assertRouteRegistered(t, routes, "POST", "/api/reviews")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/products")
+		assertRouteRegistered(t, routes, "POST", "/api/admin/products")
+		assertRouteRegistered(t, routes, "PUT", "/api/admin/products/:id")
+		assertRouteRegistered(t, routes, "POST", "/api/admin/products/:id/skus")
+		assertRouteRegistered(t, routes, "PUT", "/api/admin/skus/:id")
 		assertRouteRegistered(t, routes, "GET", "/api/admin/reviews")
 		assertRouteRegistered(t, routes, "PUT", "/api/admin/reviews/:id/status")
 		assertRouteRegistered(t, routes, "DELETE", "/api/admin/reviews/:id")
@@ -102,6 +107,7 @@ func TestServiceRoutes(t *testing.T) {
 		routes := r.Routes()
 
 		assertRouteRegistered(t, routes, "POST", "/api/orders/:id/refund")
+		assertRouteRegistered(t, routes, "GET", "/api/admin/refunds")
 		assertRouteRegistered(t, routes, "POST", "/api/admin/orders/:id/refund/audit")
 	})
 

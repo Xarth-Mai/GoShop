@@ -127,6 +127,7 @@ func RegisterAfterSaleServiceRoutes(r *gin.Engine) {
 
 	admin := protected.Group("/admin")
 	admin.Use(core.AdminRequiredMiddleware())
+	admin.GET("/refunds", core.PermissionRequiredMiddleware("orders:write"), AdminGetRefunds)
 	admin.POST("/orders/:id/refund/audit", core.PermissionRequiredMiddleware("orders:write"), AuditRefund)
 
 	RegisterInternalRoutes(r)

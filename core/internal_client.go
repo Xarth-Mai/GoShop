@@ -1115,5 +1115,17 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		return json.Unmarshal(raw, respDest)
 	}
 
+	if targetPort == 8107 && method == "GET" && path == "/api/internal/aftersales/all-refunds" {
+		var refunds []models.RefundOrder
+		if err := db.Find(&refunds).Error; err != nil {
+			return err
+		}
+		raw, err := json.Marshal(refunds)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, respDest)
+	}
+
 	return fmt.Errorf("no connection to service at port %d, and fallback local not implemented for path %s", targetPort, path)
 }

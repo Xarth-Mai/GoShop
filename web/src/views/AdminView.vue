@@ -10,6 +10,7 @@ import AdminFinance from './admin/AdminFinance.vue'
 import AdminUsers from './admin/AdminUsers.vue'
 import AdminSettings from './admin/AdminSettings.vue'
 import AdminEngine from './admin/AdminEngine.vue'
+import AdminRefunds from './admin/AdminRefunds.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +20,7 @@ const navItems = [
   { path: '/admin/dashboard', label: '总览', component: AdminDashboard },
   { path: '/admin/products', label: '商品', component: AdminProducts },
   { path: '/admin/orders', label: '订单', component: AdminOrders },
+  { path: '/admin/refunds', label: '退款审核', component: AdminRefunds },
   { path: '/admin/engine', label: '技术引擎', component: AdminEngine },
   { path: '/admin/reviews', label: '评价管理', component: AdminReviews },
   { path: '/admin/finance', label: '财务对账', component: AdminFinance },

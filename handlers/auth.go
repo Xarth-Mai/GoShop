@@ -124,6 +124,10 @@ func Login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "用户名或密码错误"})
 		return
 	}
+	if user.Status != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "账号已冻结，请联系管理员"})
+		return
+	}
 
 	// 签发 Token
 	cfg := config.GlobalConfig.JWT
@@ -167,6 +171,23 @@ func Refresh(c *gin.Context) {
 	payload, err := core.ParseAndVerifyToken(req.RefreshToken, "refresh")
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"message": "刷新凭证无效或已过期: " + err.Error()})
+		return
+	}
+	if core.DB == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
+		return
+	}
+	db := core.ReplicaDB
+	if db == nil {
+		db = core.DB
+	}
+	var user models.User
+	if err := db.Select("id", "status").First(&user, "id = ?", payload.UserID).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "刷新凭证无效或已过期"})
+		return
+	}
+	if user.Status != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "账号已冻结，请联系管理员"})
 		return
 	}
 

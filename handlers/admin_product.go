@@ -10,6 +10,7 @@ import (
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // AdminGetProducts 后台获取商品列表 (含 SKUs)
@@ -64,6 +65,10 @@ func AdminCreateProduct(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": msg})
 		return
 	}
+	if len(spu.Skus) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "至少需要一个 SKU"})
+		return
+	}
 	for _, sku := range spu.Skus {
 		if msg := validateAdminSku(sku); msg != "" {
 			c.JSON(http.StatusBadRequest, gin.H{"message": msg})
@@ -71,7 +76,9 @@ func AdminCreateProduct(c *gin.Context) {
 		}
 	}
 
-	if err := core.DB.Create(&spu).Error; err != nil {
+	if err := core.DB.Transaction(func(tx *gorm.DB) error {
+		return tx.Create(&spu).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "创建商品失败: " + err.Error()})
 		return
 	}
