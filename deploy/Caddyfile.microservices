@@ -108,7 +108,7 @@
 
 
     handle {
-        root * /opt/goshop/web/dist
+        root * /opt/GoShop/web/dist
         try_files {path} /index.html
         file_server
     }
