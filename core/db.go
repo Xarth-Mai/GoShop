@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"time"
 
 	"GoShop/config"
@@ -15,18 +16,19 @@ var (
 	ReplicaDB *gorm.DB // 从库（仅读）
 )
 
-// InitDB 初始化数据库连接（支持主从读写分离与微服务多库隔离）
+// InitDB 初始化当前微服务的独立数据库连接。
 func InitDB(serviceName string) error {
 	var err error
 	cfg := config.GlobalConfig.Database
 
-	dsn := cfg.Master
-	// 容错自愈：如果配置了微服务专有连接，先尝试使用专有连接
-	if serviceName != "" && cfg.Services != nil && cfg.Services[serviceName] != "" {
-		dsn = cfg.Services[serviceName]
+	if serviceName == "" {
+		return fmt.Errorf("service name is required for database bootstrap")
+	}
+	dsn, ok := cfg.Services[serviceName]
+	if !ok || dsn == "" {
+		return fmt.Errorf("database.services.%s is required", serviceName)
 	}
 
-	// 初始化主库
 	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
@@ -38,44 +40,29 @@ func InitDB(serviceName string) error {
 		}
 	}
 	if err != nil {
-		// 降级策略：如果微服务专属库未建立（如本地单库调试），自动降级回退到 master 共享大库
-		DB, err = gorm.Open(postgres.Open(cfg.Master), &gorm.Config{
-			DisableForeignKeyConstraintWhenMigrating: true,
-		})
-		if err == nil {
-			if sqlDB, pingErr := DB.DB(); pingErr == nil {
-				err = sqlDB.Ping()
-			} else {
-				err = pingErr
-			}
-		}
-		if err != nil {
-			return err
-		}
+		return err
 	}
 
 	migrateModels := migrationModelsForService(serviceName)
+	if len(migrateModels) == 0 {
+		return fmt.Errorf("no migration models registered for %s", serviceName)
+	}
 
-	if len(migrateModels) > 0 {
-		switch serviceName {
-		case "", "goshop-cart-service":
-			if err = models.CleanupDuplicateCartItems(DB); err != nil {
-				return err
-			}
-		}
-		if err = DB.AutoMigrate(migrateModels...); err != nil {
+	if serviceName == "goshop-cart-service" {
+		if err = models.CleanupDuplicateCartItems(DB); err != nil {
 			return err
 		}
 	}
+	if err = DB.AutoMigrate(migrateModels...); err != nil {
+		return err
+	}
 
-	switch serviceName {
-	case "", "goshop-order-service":
+	if serviceName == "goshop-order-service" {
 		if err := migrateLegacyOrderStatuses(DB); err != nil {
 			return err
 		}
 	}
-	switch serviceName {
-	case "", "goshop-product-service":
+	if serviceName == "goshop-product-service" {
 		if err := migrateProductSearchVector(DB); err != nil {
 			return err
 		}
@@ -89,25 +76,7 @@ func InitDB(serviceName string) error {
 	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
 	sqlDB.SetConnMaxLifetime(time.Duration(cfg.ConnMaxLifetime) * time.Second)
 
-	// 如果配置了从库，则初始化从库连接
-	if cfg.Replica != "" && cfg.Replica != cfg.Master {
-		ReplicaDB, err = gorm.Open(postgres.Open(cfg.Replica), &gorm.Config{
-			DisableForeignKeyConstraintWhenMigrating: true,
-		})
-		if err != nil {
-			return err
-		}
-		sqlReplicaDB, err := ReplicaDB.DB()
-		if err != nil {
-			return err
-		}
-		sqlReplicaDB.SetMaxIdleConns(cfg.MaxIdleConns)
-		sqlReplicaDB.SetMaxOpenConns(cfg.MaxOpenConns)
-		sqlReplicaDB.SetConnMaxLifetime(time.Duration(cfg.ConnMaxLifetime) * time.Second)
-	} else {
-		// 没有独立的从库，则直接复用主库
-		ReplicaDB = DB
-	}
+	ReplicaDB = DB
 
 	return nil
 }
@@ -149,18 +118,7 @@ func migrationModelsForService(serviceName string) []interface{} {
 	case "goshop-scheduler-service":
 		return []interface{}{&models.DeadLetterOrder{}}
 	default:
-		// 兜底（空服务名，如单体运行/测试），进行全量 Model 自动迁移，保持向下兼容
-		return []interface{}{
-			&models.User{}, &models.Category{}, &models.Spu{}, &models.Sku{},
-			&models.Order{}, &models.OrderItem{}, &models.OrderPromotionAllocation{},
-			&models.OrderStateLog{}, &models.PaymentOrder{}, &models.PaymentTransaction{},
-			&models.RefundOrder{}, &models.AccountingEntry{}, &models.AfterSaleOrder{},
-			&models.AfterSaleItem{}, &models.SkuInventory{}, &models.InventoryReservation{},
-			&models.InventoryJournal{}, &models.OutboxEvent{}, &models.InboxEvent{},
-			&models.Address{}, &models.Coupon{}, &models.UserCoupon{}, &models.CartItem{},
-			&models.DeadLetterOrder{}, &models.ShippingTemplate{}, &models.ShippingTemplateRegion{},
-			&models.ProductReview{}, &models.Role{}, &models.Permission{}, &models.RolePermission{},
-		}
+		return nil
 	}
 }
 

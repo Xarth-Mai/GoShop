@@ -13,6 +13,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PID_FILE="${PROJECT_ROOT}/bin/.pids"
 LOG_DIR="${PROJECT_ROOT}/logs"
 CONFIG_FILE="${PROJECT_ROOT}/config.yaml"
+SMOKE_STARTUP_TIMEOUT="${SMOKE_STARTUP_TIMEOUT:-30}"
 
 SERVICES=()
 for d in "${PROJECT_ROOT}"/cmd/goshop-*-service; do
@@ -208,44 +209,31 @@ check_health() {
     curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/health" >/dev/null
 }
 
-check_services() {
-    echo "=== GoShop 微服务 smoke check ==="
+wait_until() {
+    local LABEL="$1"
+    local CMD="$2"
+    local DEADLINE=$((SECONDS + SMOKE_STARTUP_TIMEOUT))
 
-    # 1. 前置依赖服务健康检测
-    local DEP_MISSING=0
+    until eval "${CMD}"; do
+        if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
+            echo "FAIL ${LABEL} 等待超时 (${SMOKE_STARTUP_TIMEOUT}s)"
+            return 1
+        fi
+        sleep 1
+    done
+    echo "OK   ${LABEL}"
+}
 
-    if ! check_tcp 127.0.0.1 5432; then
-        echo "❌ FAIL: PostgreSQL (5432) 未启动或无法访问"
-        DEP_MISSING=1
-    fi
-
-    if ! check_tcp 127.0.0.1 6379; then
-        echo "❌ FAIL: Redis/Valkey (6379) 未启动或无法访问"
-        DEP_MISSING=1
-    fi
-
-    # 如果 PID_FILE 中不包含 nats-server，且本地 4222 端口不通，则认为 NATS 依赖缺失
-    local HAS_NATS_IN_PID=0
-    if [ -f "${PID_FILE}" ] && grep -q "nats-server" "${PID_FILE}"; then
-        HAS_NATS_IN_PID=1
-    fi
-
-    if [ "${HAS_NATS_IN_PID}" -eq 0 ] && ! check_tcp 127.0.0.1 4222; then
-        echo "❌ FAIL: NATS JetStream (4222) 未启动或无法访问"
-        DEP_MISSING=1
-    fi
-
-    if [ "${DEP_MISSING}" -eq 1 ]; then
-        echo "❌ FAIL: 基础依赖服务未就绪 (PostgreSQL/Redis/NATS)。"
-        echo "💡 提示: 请先运行 scripts/bootstrap_local_env.sh 启动依赖环境。"
-        exit 1
-    fi
-
+wait_readiness() {
     local FAIL=0
+
+    wait_until "PostgreSQL 5432" "check_tcp 127.0.0.1 5432" || FAIL=1
+    wait_until "Redis/Valkey 6379" "check_tcp 127.0.0.1 6379" || FAIL=1
+    wait_until "NATS JetStream 4222" "check_tcp 127.0.0.1 4222" || FAIL=1
 
     if [ ! -f "${PID_FILE}" ]; then
         echo "FAIL 未找到 PID 记录文件 ${PID_FILE}"
-        exit 1
+        return 1
     fi
 
     while IFS= read -r line || [ -n "$line" ]; do
@@ -254,39 +242,26 @@ check_services() {
         PID=$(echo "$line" | cut -d':' -f2)
         PORT=$(get_port "${SERVICE}")
 
-        if kill -0 "${PID}" 2>/dev/null; then
-            echo "OK   ${SERVICE} PID ${PID}"
-        else
-            echo "FAIL ${SERVICE} PID ${PID} 不存在"
-            FAIL=1
-        fi
+        wait_until "${SERVICE} PID ${PID}" "kill -0 ${PID} 2>/dev/null" || FAIL=1
 
         if [ "${SERVICE}" = "nats-server" ]; then
-            if check_tcp 127.0.0.1 4222; then
-                echo "OK   nats-server 端口 4222"
-            else
-                echo "FAIL nats-server 端口 4222 未连通"
-                FAIL=1
-            fi
             continue
         fi
-
         if [ -n "${PORT}" ]; then
-            if check_tcp 127.0.0.1 "${PORT}"; then
-                echo "OK   ${SERVICE} 端口 ${PORT}"
-            else
-                echo "FAIL ${SERVICE} 端口 ${PORT} 未连通"
-                FAIL=1
-            fi
-
-            if check_health "${PORT}"; then
-                echo "OK   ${SERVICE} /health"
-            else
-                echo "FAIL ${SERVICE} /health"
-                FAIL=1
-            fi
+            wait_until "${SERVICE} 端口 ${PORT}" "check_tcp 127.0.0.1 ${PORT}" || FAIL=1
+            wait_until "${SERVICE} /health" "check_health ${PORT}" || FAIL=1
         fi
     done < "${PID_FILE}"
+
+    return "${FAIL}"
+}
+
+check_services() {
+    echo "=== GoShop 微服务 smoke check ==="
+
+    local FAIL=0
+
+    wait_readiness || FAIL=1
 
     # 2. 检查微服务网关 (Caddy) 状态
     if check_tcp 127.0.0.1 8080; then

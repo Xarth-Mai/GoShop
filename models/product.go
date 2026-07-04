@@ -46,7 +46,7 @@ type Sku struct {
 	Spu         *Spu      `gorm:"foreignKey:SpuID" json:"spu,omitempty"`
 }
 
-// SeedProducts 保留旧单体/测试调用兼容；微服务启动请使用 SeedServiceData 按服务名分库灌入。
+// SeedProducts only supports legacy unit tests; deployment seed data lives in sql/seed.
 func SeedProducts(db *gorm.DB) error {
 	// 1. 确保 test_user 存在并获取其 ID
 	var testUser User

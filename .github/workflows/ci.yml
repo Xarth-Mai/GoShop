@@ -63,7 +63,6 @@ jobs:
         run: |
           docker run -d --name goshop-postgres \
             -e POSTGRES_PASSWORD=postgres \
-            -e POSTGRES_DB=goshop \
             -p 5432:5432 \
             postgres:17-alpine
 
@@ -101,23 +100,12 @@ jobs:
             sleep 1
           done
 
-      - name: Prepare config and schema
+      - name: Bootstrap and smoke microservices
         env:
           PGPASSWORD: postgres
         run: |
-          cp config.example.yaml config.yaml
-          psql -h 127.0.0.1 -U postgres -d goshop -f init.sql
-
-      - name: Build microservices
-        run: |
-          chmod +x deploy/build.sh deploy/smoke_run.sh
-          ./deploy/build.sh
-
-      - name: Start microservices
-        run: ./deploy/smoke_run.sh start
-
-      - name: Check microservices
-        run: ./deploy/smoke_run.sh check
+          chmod +x deploy/*.sh
+          ./deploy/bootstrap.sh --ci
 
       - name: Show logs on failure
         if: failure()

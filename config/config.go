@@ -21,8 +21,6 @@ type Server struct {
 }
 
 type Database struct {
-	Master          string            `yaml:"master"`
-	Replica         string            `yaml:"replica"`
 	MaxIdleConns    int               `yaml:"max_idle_conns"`
 	MaxOpenConns    int               `yaml:"max_open_conns"`
 	ConnMaxLifetime int               `yaml:"conn_max_lifetime"`

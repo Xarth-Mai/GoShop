@@ -13,7 +13,6 @@ import (
 	"GoShop/config"
 	"GoShop/core"
 	"GoShop/internal/outbox"
-	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -22,7 +21,6 @@ import (
 type ServiceOptions struct {
 	Name        string
 	DefaultPort int
-	SeedData    bool
 	Background  func(ctx context.Context)
 	Register    func(*gin.Engine)
 }
@@ -42,20 +40,19 @@ func RunService(opts ServiceOptions) {
 	}
 	gin.SetMode(cfg.Server.Mode)
 
+	if err := validateServiceConfig(opts, cfg); err != nil {
+		core.Logger.Fatal("服务配置不完整", zap.String("service", opts.Name), zap.Error(err))
+	}
 	if err := core.InitDB(opts.Name); err != nil {
-		core.Logger.Warn("数据库初始化失败，服务将以数据库未就绪模式启动", zap.String("service", opts.Name), zap.Error(err))
-	} else if opts.SeedData {
-		if err := models.SeedServiceData(core.DB, opts.Name); err != nil {
-			core.Logger.Warn("种子数据初始化失败", zap.String("service", opts.Name), zap.Error(err))
-		}
+		core.Logger.Fatal("数据库初始化失败", zap.String("service", opts.Name), zap.Error(err))
 	}
 
 	if err := core.InitRedis(); err != nil {
-		core.Logger.Warn("Redis/Valkey 初始化失败，缓存能力将不可用", zap.String("service", opts.Name), zap.Error(err))
+		core.Logger.Fatal("Redis/Valkey 初始化失败", zap.String("service", opts.Name), zap.Error(err))
 	}
 
 	if err := core.InitNATS(); err != nil {
-		core.Logger.Warn("NATS 初始化失败，消息队列将不可用", zap.String("service", opts.Name), zap.Error(err))
+		core.Logger.Fatal("NATS 初始化失败", zap.String("service", opts.Name), zap.Error(err))
 	} else if opts.Name == "goshop-scheduler-service" {
 		// scheduler 服务自动声明全局消息持久化 Stream
 		if err := core.CreateOrUpdateStream("GOSHOP_EVENTS", []string{"goshop.events.>"}); err != nil {
@@ -172,9 +169,22 @@ func getenv(key, fallback string) string {
 	return fallback
 }
 
+func validateServiceConfig(opts ServiceOptions, cfg *config.Config) error {
+	if opts.DefaultPort <= 0 && cfg.Server.Port <= 0 {
+		return fmt.Errorf("service port is required")
+	}
+	if cfg.Redis.Addr == "" {
+		return fmt.Errorf("redis.addr is required")
+	}
+	if cfg.NATS.URL == "" {
+		return fmt.Errorf("nats.url is required")
+	}
+	return nil
+}
+
 func startsLocalOutboxPublisher(serviceName string) bool {
 	switch serviceName {
-	case "", "goshop-order-service", "goshop-payment-service", "goshop-aftersale-service":
+	case "goshop-order-service", "goshop-payment-service", "goshop-aftersale-service":
 		return true
 	default:
 		return false

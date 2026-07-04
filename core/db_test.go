@@ -18,7 +18,7 @@ func TestSchedulerDoesNotOwnOutboxTable(t *testing.T) {
 }
 
 func TestOutboxOwnersMigrateOutboxTable(t *testing.T) {
-	for _, service := range []string{"", "goshop-order-service", "goshop-payment-service", "goshop-aftersale-service"} {
+	for _, service := range []string{"goshop-order-service", "goshop-payment-service", "goshop-aftersale-service"} {
 		if !hasModel(migrationModelsForService(service), &models.OutboxEvent{}) {
 			t.Fatalf("%s should migrate outbox_events", service)
 		}
@@ -26,10 +26,19 @@ func TestOutboxOwnersMigrateOutboxTable(t *testing.T) {
 }
 
 func TestInboxConsumersMigrateInboxTable(t *testing.T) {
-	for _, service := range []string{"", "goshop-order-service", "goshop-inventory-service", "goshop-promotion-service"} {
+	for _, service := range []string{"goshop-order-service", "goshop-inventory-service", "goshop-promotion-service"} {
 		if !hasModel(migrationModelsForService(service), &models.InboxEvent{}) {
 			t.Fatalf("%s should migrate inbox_events", service)
 		}
+	}
+}
+
+func TestUnknownServiceDoesNotMigrateAnything(t *testing.T) {
+	if got := migrationModelsForService(""); len(got) != 0 {
+		t.Fatalf("empty service should not migrate %d models", len(got))
+	}
+	if got := migrationModelsForService("unknown-service"); len(got) != 0 {
+		t.Fatalf("unknown service should not migrate %d models", len(got))
 	}
 }
 

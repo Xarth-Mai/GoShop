@@ -4,7 +4,7 @@
 
 本项目旨在提供一个高并发、高可用的电商基础架构。系统支持两种运行形态：
 
-1. **模块化单体运行时 (Monolith Runtime)**：默认推荐，单进程运行并监听 `:3233` 端口，内置完整的前端静态文件托管（位于 `web/dist`）与后台延迟任务 Worker。
+1. **多进程微服务运行时 (Microservice Runtime)**：默认推荐，9 个服务分别连接 `goshop_*` 独立数据库，由 Caddy 统一路由。
 2. **多进程微服务过渡运行时 (Transitional Multi-Process Microservice Runtime)**：单仓库多进程（Mono-repo, Multi-process）服务形态。9 个核心服务作为独立二进制进程启动，分别运行在 `8101` ~ `8109` 独立端口。由 Caddy 网关（Caddyfile 监听 `:8080`）实现统一的路由分发与前端静态文件代理。在该形态下，订单、支付、售后服务各自发布本地 Outbox 事件，`goshop-scheduler-service` 调度器服务独立承载订单支付超时释放等定时后台任务。
 
 当前重点攻克了交易一致性、库存预占、支付回调幂等、售后退款和轻量级事件发布。
@@ -76,21 +76,24 @@
 我们提供了一键拉起本地开发依赖的 bootstrap 脚本（支持 Docker 并提供本地降级提示）：
 
 ```bash
-# 自动检测/启动 PostgreSQL、Valkey、NATS 并导入 init.sql 初始化数据库表结构与配置
+# 自动检测/启动 PostgreSQL、Valkey、NATS
 bash scripts/bootstrap_local_env.sh
+
+# 创建分库、构建服务、触发 AutoMigrate、导入 seed、执行 smoke check
+./deploy/bootstrap.sh --seed
 ```
 
 如果你的本地环境没有 Docker 或希望手动运行底层组件，请确保安装并启动以下服务：
 
 * Go 1.20 或更高版本
-* PostgreSQL (默认端口: 5432, 库名: goshop, 用户密码: postgres/postgres)
+* PostgreSQL (默认端口: 5432, 分库: `goshop_user` 等 `goshop_*`, 用户密码: postgres/postgres)
 * Valkey 或 Redis 7.0+ (默认端口: 6379)
 * NATS JetStream (默认端口: 4222，启动需带 -js 参数开启 JetStream)
 
 ### 2. 数据库与配置调整 (可选)
 
-一键启动脚本已将 `init.sql` 导入，并默认基于 `config.example.yaml` 复制生成了 `config.yaml`。
-如果你需要手动修改数据库连接参数，请直接编辑项目根目录下的 `config.yaml`。
+一键启动脚本默认基于 `config.example.yaml` 复制生成 `config.yaml`；`deploy/bootstrap.sh` 会创建所有分库，服务启动时通过 AutoMigrate 建表，`deploy/seed.sh` 只导入演示/测试数据。
+如果你需要手动修改数据库连接参数，请直接编辑项目根目录下的 `config.yaml`，确保 `database.services` 为每个服务配置独立 DSN。
 
 ### 3. 运行服务
 
@@ -230,6 +233,6 @@ cd web && bun run build
 ├── models/         # 数据模型层 (GORM 结构体，SPU 与 SKU 关系映射)
 ├── web/            # Vue 3 前端项目
 ├── docs/           # Swagger 自动生成的接口说明文档文件
-└── init.sql        # 数据库快速初始化脚本
+└── sql/seed        # 分库 seed 数据，Schema 只来自 Go Model + AutoMigrate
 
 ```

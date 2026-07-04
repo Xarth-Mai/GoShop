@@ -9,16 +9,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 CONFIG_FILE="${PROJECT_ROOT}/config.yaml"
 CONFIG_EXAMPLE="${PROJECT_ROOT}/config.example.yaml"
-INIT_SQL="${PROJECT_ROOT}/init.sql"
 
 # 默认配置
 DB_PORT=5432
 REDIS_PORT=6379
 NATS_PORT=4222
 
-DB_USER="postgres"
 DB_PASS="postgres"
-DB_NAME="goshop"
 
 echo "=== GoShop 本地依赖环境初始化 ==="
 
@@ -58,7 +55,6 @@ else
         ${DOCKER_CMD} rm -f goshop-postgres >/dev/null 2>&1 || true
         ${DOCKER_CMD} run -d --name goshop-postgres \
             -e POSTGRES_PASSWORD="${DB_PASS}" \
-            -e POSTGRES_DB="${DB_NAME}" \
             -p "${DB_PORT}:5432" \
             docker.io/library/postgres:16-alpine
     else
@@ -132,39 +128,5 @@ for i in {1..30}; do
     sleep 1
 done
 
-# 初始化数据库与导入 init.sql
-echo "📂 正在初始化数据库结构..."
-if [ -f "${INIT_SQL}" ]; then
-    # 优先使用 Docker 容器内的 psql 执行
-    if [ -n "${DOCKER_CMD}" ]; then
-        echo "📥 正在通过 Postgres 容器导入 init.sql (等待内部就绪)..."
-        SUCCESS=0
-        for k in {1..30}; do
-            if ${DOCKER_CMD} exec -i goshop-postgres pg_isready -U "${DB_USER}" >/dev/null 2>&1; then
-                SUCCESS=1
-                break
-            fi
-            sleep 1
-        done
-        if [ "${SUCCESS}" -eq 1 ]; then
-            ${DOCKER_CMD} exec -i goshop-postgres psql -U "${DB_USER}" -d postgres -c "CREATE DATABASE ${DB_NAME};" >/dev/null 2>&1 || true
-            ${DOCKER_CMD} exec -i goshop-postgres psql -U "${DB_USER}" -d "${DB_NAME}" < "${INIT_SQL}" >/dev/null
-            echo "✅ 数据库表结构初始化成功！"
-        else
-            echo "❌ 错误: 容器内 PostgreSQL 虽端口可用，但内部初始化超时。"
-            exit 1
-        fi
-    elif command -v psql &> /dev/null; then
-        echo "📥 正在通过本地 psql 导入 init.sql..."
-        PGPASSWORD="${DB_PASS}" psql -h 127.0.0.1 -U "${DB_USER}" -d postgres -c "CREATE DATABASE ${DB_NAME};" >/dev/null 2>&1 || true
-        PGPASSWORD="${DB_PASS}" psql -h 127.0.0.1 -U "${DB_USER}" -d "${DB_NAME}" -f "${INIT_SQL}" >/dev/null
-        echo "✅ 数据库表结构初始化成功！"
-    else
-        echo "⚠️ 警告: 未找到 psql 命令或运行中的 postgres 容器，跳过自动导入 init.sql。"
-        echo "💡 请手动在 Postgres 数据库 ${DB_NAME} 中导入 ${INIT_SQL}。"
-    fi
-else
-    echo "⚠️ 警告: 未找到 ${INIT_SQL} 文件，跳过表结构初始化。"
-fi
-
 echo "🎉 GoShop 依赖服务初始化完毕！"
+echo "下一步执行: ./deploy/bootstrap.sh --seed"

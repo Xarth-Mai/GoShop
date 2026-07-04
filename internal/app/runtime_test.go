@@ -62,7 +62,7 @@ func TestServiceAddr(t *testing.T) {
 
 func TestStartsLocalOutboxPublisherOnlyForOwners(t *testing.T) {
 	cases := map[string]bool{
-		"":                         true,
+		"":                         false,
 		"goshop-order-service":     true,
 		"goshop-payment-service":   true,
 		"goshop-aftersale-service": true,

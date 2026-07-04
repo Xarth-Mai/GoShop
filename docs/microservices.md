@@ -2,8 +2,7 @@
 
 This repository now supports two deployment shapes:
 
-1. `go run .`: the existing Gin monolith with embedded frontend hosting.
-2. `go run ./cmd/goshop-*-service`: single-repository, multi-process services routed by Caddy.
+1. `go run ./cmd/goshop-*-service`: single-repository, multi-process services routed by Caddy.
 
 The split has evolved from a transitional shared-DB split to a **fully decoupled physical microservice split**. Each service now connects to its own independent database schema and runs local database migrations on startup. Cross-service communication is achieved synchronously via point-to-point HTTP-RPC (with local unit-testing SQLite memory DB fallbacks to prevent import cycles and make local verification plug-and-play) and asynchronously via a NATS JetStream message bus with idempotent Inbox consumer reconciliation.
 
@@ -311,15 +310,21 @@ The Go implementation also contains local SQLite/GORM fallback handlers in `core
 - **Payload**: `{ "userId": 1, "skuIds": [1, 2] }`
 - **Response**: `{ "status": "success" }`
 
-## Seed Data And Local Compatibility
+## Database Bootstrap And Seed Data
 
-Service startup uses `models.SeedServiceData(db, serviceName)` instead of the old all-in-one seed. This keeps physical database ownership intact:
+Schema comes from service-owned Go models via AutoMigrate. Seed data is imported explicitly with `deploy/seed.sh` after services have started:
 
 - `goshop-user-service`: `users`, `addresses`, `test_user` with password `123456`
 - `goshop-product-service`: categories, SPUs, SKUs
 - `goshop-inventory-service`: SKU inventory rows derived from catalog seed data
 - `goshop-promotion-service`: coupons and demo user coupons
-- monolith mode (`serviceName == ""`): all demo data for local compatibility
+
+Use the unified entrypoint:
+
+```bash
+./deploy/bootstrap.sh --seed
+./deploy/bootstrap.sh --reset --yes --seed
+```
 
 Swagger is generated from handler annotations with:
 
