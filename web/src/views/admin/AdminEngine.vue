@@ -8,12 +8,18 @@ interface LogItem {
   msg: string
 }
 
+interface PendingOrder {
+  id?: string
+  orderId?: string
+  status?: number
+}
+
 const metrics = ref({
   seckillStock: 0,
   lockStock: 0
 })
 const logs = ref<LogItem[]>([])
-const pendingOrders = ref<any[]>([])
+const pendingOrders = ref<PendingOrder[]>([])
 
 const fetchEngineMetrics = async () => {
   const res = await signedFetch('/api/admin/engine/metrics')
@@ -71,17 +77,15 @@ onMounted(fetchEngineMetrics)
             <tr>
               <th>订单号</th>
               <th>状态</th>
-              <th>数据</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(order, index) in pendingOrders" :key="order.id || order.orderId || index">
               <td>{{ order.id || order.orderId || '-' }}</td>
               <td>{{ order.status || '-' }}</td>
-              <td><code>{{ JSON.stringify(order) }}</code></td>
             </tr>
             <tr v-if="pendingOrders.length === 0">
-              <td colspan="3" style="text-align: center; color: #888;">暂无锁单</td>
+              <td colspan="2" style="text-align: center; color: #888;">暂无锁单</td>
             </tr>
           </tbody>
         </table>
@@ -96,12 +100,6 @@ onMounted(fetchEngineMetrics)
   grid-template-columns: 1fr 1fr;
   gap: var(--spacing-lg);
   margin-top: var(--spacing-lg);
-}
-
-code {
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-size: 12px;
 }
 
 @media (max-width: 900px) {

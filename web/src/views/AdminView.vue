@@ -16,33 +16,19 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const navItems = [
-  { path: '/admin/dashboard', label: '总览' },
-  { path: '/admin/products', label: '商品' },
-  { path: '/admin/orders', label: '订单' },
-  { path: '/admin/engine', label: '技术引擎' },
-  { path: '/admin/reviews', label: '评价管理' },
-  { path: '/admin/finance', label: '财务对账' },
-  { path: '/admin/users', label: '用户' },
-  { path: '/admin/settings', label: '设置' }
+  { path: '/admin/dashboard', label: '总览', component: AdminDashboard },
+  { path: '/admin/products', label: '商品', component: AdminProducts },
+  { path: '/admin/orders', label: '订单', component: AdminOrders },
+  { path: '/admin/engine', label: '技术引擎', component: AdminEngine },
+  { path: '/admin/reviews', label: '评价管理', component: AdminReviews },
+  { path: '/admin/finance', label: '财务对账', component: AdminFinance },
+  { path: '/admin/users', label: '用户', component: AdminUsers },
+  { path: '/admin/settings', label: '设置', component: AdminSettings }
 ]
 
-const section = computed(() => {
-  const s = route.params.section
-  return s ? String(s) : 'dashboard'
-})
-
 const activeComponent = computed(() => {
-  switch (section.value) {
-    case 'dashboard': return AdminDashboard
-    case 'products': return AdminProducts
-    case 'orders': return AdminOrders
-    case 'engine': return AdminEngine
-    case 'reviews': return AdminReviews
-    case 'finance': return AdminFinance
-    case 'users': return AdminUsers
-    case 'settings': return AdminSettings
-    default: return AdminDashboard
-  }
+  const path = `/admin/${route.params.section || 'dashboard'}`
+  return navItems.find(item => item.path === path)?.component || AdminDashboard
 })
 
 const logout = () => {

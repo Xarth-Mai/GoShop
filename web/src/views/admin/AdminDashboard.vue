@@ -2,24 +2,11 @@
 import { ref, onMounted } from 'vue'
 import { signedFetch } from '../../api/request'
 
-interface OrderItem {
-  id: number
-  skuId: number
-  price: number
-  quantity: number
-}
-
 interface OrderInfo {
   id: string
   createdAt: string
   totalAmount: number
   status: number
-  receiverName?: string
-  receiverPhone?: string
-  receiverAddr?: string
-  trackingNo?: string
-  carrier?: string
-  items?: OrderItem[]
 }
 
 const dashboardStats = ref({
