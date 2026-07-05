@@ -128,6 +128,35 @@ func TestAfterSalePartialRefund(t *testing.T) {
 	}
 }
 
+func TestApplyRefund_DuplicateApplyingReturnsExisting(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	svc := NewService(db)
+	order := setupPaidOrder(t, db, "ORDER-AFTERSALE-DUP-APPLY", 1)
+
+	req := ApplyRequest{RefundReason: "duplicate apply"}
+	if err := svc.ApplyRefund(order.UserID, order.ID, req); err != nil {
+		t.Fatalf("first ApplyRefund failed: %v", err)
+	}
+	if err := svc.ApplyRefund(order.UserID, order.ID, req); err != nil {
+		t.Fatalf("duplicate ApplyRefund should return existing applying request: %v", err)
+	}
+
+	var count int64
+	if err := db.Model(&models.AfterSaleOrder{}).Where("order_id = ? AND user_id = ? AND status = ?", order.ID, order.UserID, models.AfterSaleStatusApplying).Count(&count).Error; err != nil {
+		t.Fatalf("count aftersales: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected one applying aftersale, got %d", count)
+	}
+
+	if err := db.Model(&models.OrderStateLog{}).Where("order_id = ? AND event = ?", order.ID, "AFTERSALE_APPLIED").Count(&count).Error; err != nil {
+		t.Fatalf("count state logs: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected one AFTERSALE_APPLIED log, got %d", count)
+	}
+}
+
 func TestAfterSaleFullRefundAndReject(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	svc := NewService(db)

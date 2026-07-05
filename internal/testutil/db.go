@@ -30,6 +30,7 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		&models.SkuInventory{},
 		&models.InventoryReservation{},
 		&models.InventoryJournal{},
+		&models.InventoryRestockCredential{},
 		&models.OutboxEvent{},
 		&models.InboxEvent{},
 		&models.Order{},

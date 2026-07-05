@@ -10,6 +10,15 @@ import (
 	"gorm.io/gorm"
 )
 
+func mustRestockSource(t *testing.T, refundID, afterSaleID string) string {
+	t.Helper()
+	sourceID, err := RestockSourceID(refundID, afterSaleID)
+	if err != nil {
+		t.Fatalf("RestockSourceID: %v", err)
+	}
+	return sourceID
+}
+
 func TestInventoryService(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	svc := NewService(db)
@@ -206,7 +215,7 @@ func TestInventoryService(t *testing.T) {
 		}
 
 		if err := db.Transaction(func(tx *gorm.DB) error {
-			return svc.RestockItemsForOrder(tx, "TEST-ORDER-1001", []RestockItem{{SkuID: skuID, Quantity: 2}})
+			return svc.RestockItemsForOrder(tx, "TEST-ORDER-1001", mustRestockSource(t, "RF-TEST-ORDER-1001", ""), []RestockItem{{SkuID: skuID, Quantity: 2}})
 		}); err != nil {
 			t.Fatalf("RestockItemsForOrder failed: %v", err)
 		}
@@ -217,6 +226,89 @@ func TestInventoryService(t *testing.T) {
 		}
 		if after.Sold != before.Sold-2 || after.Available != before.Available+2 {
 			t.Fatalf("expected sold -2 and available +2, before=%+v after=%+v", before, after)
+		}
+	})
+
+	t.Run("RestockItemsForOrder_IdempotentByRefundID", func(t *testing.T) {
+		restockOrderID := "TEST-ORDER-RESTOCK-IDEMPOTENT"
+		refundSource := mustRestockSource(t, "RF-RESTOCK-IDEMPOTENT", "")
+
+		if err := db.Model(&models.SkuInventory{}).Where("sku_id = ?", skuID).Updates(map[string]interface{}{
+			"available": 50,
+			"reserved":  0,
+			"sold":      5,
+		}).Error; err != nil {
+			t.Fatalf("reset inventory: %v", err)
+		}
+
+		for i := 0; i < 2; i++ {
+			if err := db.Transaction(func(tx *gorm.DB) error {
+				return svc.RestockItemsForOrder(tx, restockOrderID, refundSource, []RestockItem{{SkuID: skuID, Quantity: 2}})
+			}); err != nil {
+				t.Fatalf("restock attempt %d failed: %v", i+1, err)
+			}
+		}
+
+		var inv models.SkuInventory
+		if err := db.First(&inv, "sku_id = ?", skuID).Error; err != nil {
+			t.Fatalf("query inventory: %v", err)
+		}
+		if inv.Sold != 3 || inv.Available != 52 {
+			t.Fatalf("expected one restock only, got sold=%d available=%d", inv.Sold, inv.Available)
+		}
+
+		var credentials int64
+		if err := db.Model(&models.InventoryRestockCredential{}).Where("source_id = ? AND sku_id = ?", refundSource, skuID).Count(&credentials).Error; err != nil {
+			t.Fatalf("count restock credentials: %v", err)
+		}
+		if credentials != 1 {
+			t.Fatalf("expected one restock credential, got %d", credentials)
+		}
+
+		var journals int64
+		if err := db.Model(&models.InventoryJournal{}).Where("order_id = ? AND change_type = ?", restockOrderID, "REFUND_RESTOCK").Count(&journals).Error; err != nil {
+			t.Fatalf("count journals: %v", err)
+		}
+		if journals != 1 {
+			t.Fatalf("expected one restock journal, got %d", journals)
+		}
+	})
+
+	t.Run("RestockItemsForOrder_CoalescesDuplicateSKU", func(t *testing.T) {
+		restockOrderID := "TEST-ORDER-RESTOCK-COALESCE"
+		refundSource := mustRestockSource(t, "RF-RESTOCK-COALESCE", "")
+
+		if err := db.Model(&models.SkuInventory{}).Where("sku_id = ?", skuID).Updates(map[string]interface{}{
+			"available": 60,
+			"reserved":  0,
+			"sold":      7,
+		}).Error; err != nil {
+			t.Fatalf("reset inventory: %v", err)
+		}
+
+		items := []RestockItem{{SkuID: skuID, Quantity: 2}, {SkuID: skuID, Quantity: 3}}
+		for i := 0; i < 2; i++ {
+			if err := db.Transaction(func(tx *gorm.DB) error {
+				return svc.RestockItemsForOrder(tx, restockOrderID, refundSource, items)
+			}); err != nil {
+				t.Fatalf("restock attempt %d failed: %v", i+1, err)
+			}
+		}
+
+		var inv models.SkuInventory
+		if err := db.First(&inv, "sku_id = ?", skuID).Error; err != nil {
+			t.Fatalf("query inventory: %v", err)
+		}
+		if inv.Sold != 2 || inv.Available != 65 {
+			t.Fatalf("expected summed restock once, got sold=%d available=%d", inv.Sold, inv.Available)
+		}
+
+		var credential models.InventoryRestockCredential
+		if err := db.First(&credential, "source_id = ? AND sku_id = ?", refundSource, skuID).Error; err != nil {
+			t.Fatalf("query restock credential: %v", err)
+		}
+		if credential.Quantity != 5 {
+			t.Fatalf("credential quantity=%d, want 5", credential.Quantity)
 		}
 	})
 }
@@ -247,12 +339,12 @@ func TestInventoryService_ValidationAndNonNegative(t *testing.T) {
 		tx := db.Begin()
 		defer tx.Rollback()
 
-		err := svc.RestockItemsForOrder(tx, "TEST-NEG-03", []RestockItem{{SkuID: skuID, Quantity: -5}})
+		err := svc.RestockItemsForOrder(tx, "TEST-NEG-03", mustRestockSource(t, "RF-TEST-NEG-03", ""), []RestockItem{{SkuID: skuID, Quantity: -5}})
 		if err == nil {
 			t.Error("expected error when restocking negative quantity, got nil")
 		}
 
-		err = svc.RestockItemsForOrder(tx, "TEST-NEG-04", []RestockItem{{SkuID: skuID, Quantity: 0}})
+		err = svc.RestockItemsForOrder(tx, "TEST-NEG-04", mustRestockSource(t, "RF-TEST-NEG-04", ""), []RestockItem{{SkuID: skuID, Quantity: 0}})
 		if err == nil {
 			t.Error("expected error when restocking zero quantity, got nil")
 		}
@@ -270,7 +362,7 @@ func TestInventoryService_ValidationAndNonNegative(t *testing.T) {
 		}
 
 		// 尝试回补超过已售的数量
-		err := svc.RestockItemsForOrder(tx, "TEST-NEG-05", []RestockItem{{SkuID: skuID, Quantity: before.Sold + 10}})
+		err := svc.RestockItemsForOrder(tx, "TEST-NEG-05", mustRestockSource(t, "RF-TEST-NEG-05", ""), []RestockItem{{SkuID: skuID, Quantity: before.Sold + 10}})
 		if err == nil {
 			t.Error("expected error when restocking more than sold quantity, got nil")
 		}

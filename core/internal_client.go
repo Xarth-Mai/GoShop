@@ -448,8 +448,11 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		proof, _ := reqMap["proof"].(string)
 		return db.Transaction(func(tx *gorm.DB) error {
 			var order models.Order
-			if err := tx.First(&order, "id = ? AND user_id = ?", orderID, userID).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ? AND user_id = ?", orderID, userID).Error; err != nil {
 				return err
+			}
+			if order.Status == models.OrderStatusRefundApplying || order.AfterSaleStatus == models.AfterSaleStatusApplying {
+				return nil
 			}
 			if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 				return fmt.Errorf("该订单当前状态不支持申请退款")
@@ -1050,8 +1053,10 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 
 	if targetPort == 8103 && path == "/api/internal/inventory/restock" {
 		var req struct {
-			OrderID string `json:"orderId"`
-			Items   []struct {
+			OrderID     string `json:"orderId"`
+			RefundID    string `json:"refundId"`
+			AfterSaleID string `json:"afterSaleId"`
+			Items       []struct {
 				SkuID    uint `json:"skuId"`
 				Quantity int  `json:"quantity"`
 			} `json:"items"`
@@ -1063,8 +1068,36 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 		if err := json.Unmarshal(rawBytes, &req); err != nil {
 			return err
 		}
+		sourceID, err := inventoryRestockSourceID(req.RefundID, req.AfterSaleID)
+		if err != nil {
+			return err
+		}
 		return db.Transaction(func(tx *gorm.DB) error {
 			for _, item := range req.Items {
+				if item.Quantity <= 0 {
+					return fmt.Errorf("退款回补数量必须大于 0")
+				}
+				credential := models.InventoryRestockCredential{
+					ID:       fmt.Sprintf("RSTOCK-%s-%d", sourceID, item.SkuID),
+					SourceID: sourceID,
+					OrderID:  req.OrderID,
+					SkuID:    item.SkuID,
+					Quantity: item.Quantity,
+				}
+				result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&credential)
+				if result.Error != nil {
+					return result.Error
+				}
+				if result.RowsAffected == 0 {
+					var existing models.InventoryRestockCredential
+					if err := tx.First(&existing, "id = ?", credential.ID).Error; err != nil {
+						return err
+					}
+					if existing.OrderID != req.OrderID || existing.Quantity != item.Quantity {
+						return fmt.Errorf("退款回补幂等键冲突")
+					}
+					continue
+				}
 				var inv models.SkuInventory
 				if err := tx.First(&inv, "sku_id = ?", item.SkuID).Error; err != nil {
 					return err
@@ -1079,10 +1112,11 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 					return err
 				}
 				if err := tx.Create(&models.InventoryJournal{
-					SkuID:      item.SkuID,
-					OrderID:    req.OrderID,
-					ChangeType: "REFUND_RESTOCK",
-					Quantity:   item.Quantity,
+					SkuID:         item.SkuID,
+					OrderID:       req.OrderID,
+					ReservationID: credential.ID,
+					ChangeType:    "REFUND_RESTOCK",
+					Quantity:      item.Quantity,
 				}).Error; err != nil {
 					return err
 				}
@@ -1184,4 +1218,14 @@ func fallbackLocal(db *gorm.DB, targetPort int, method, path string, reqBody int
 	}
 
 	return fmt.Errorf("no connection to service at port %d, and fallback local not implemented for path %s", targetPort, path)
+}
+
+func inventoryRestockSourceID(refundID, afterSaleID string) (string, error) {
+	if refundID != "" {
+		return "refund:" + refundID, nil
+	}
+	if afterSaleID != "" {
+		return "aftersale:" + afterSaleID, nil
+	}
+	return "", fmt.Errorf("退款回补缺少 refundId 或 afterSaleId")
 }

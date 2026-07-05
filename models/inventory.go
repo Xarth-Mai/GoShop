@@ -39,3 +39,12 @@ type InventoryJournal struct {
 	Quantity      int       `gorm:"column:quantity;not null" json:"quantity"`
 	CreatedAt     time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 }
+
+type InventoryRestockCredential struct {
+	ID        string    `gorm:"primaryKey;column:id;type:varchar(160)" json:"id"`
+	SourceID  string    `gorm:"column:source_id;type:varchar(128);not null;uniqueIndex:idx_inventory_restock_source_sku" json:"sourceId"`
+	OrderID   string    `gorm:"column:order_id;type:varchar(64);not null;index" json:"orderId"`
+	SkuID     uint      `gorm:"column:sku_id;not null;uniqueIndex:idx_inventory_restock_source_sku" json:"skuId"`
+	Quantity  int       `gorm:"column:quantity;not null" json:"quantity"`
+	CreatedAt time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
+}

@@ -189,10 +189,35 @@ func (s Service) RestockSoldForOrder(tx *gorm.DB, orderID string) error {
 	return nil
 }
 
-func (s Service) RestockItemsForOrder(tx *gorm.DB, orderID string, items []RestockItem) error {
+func (s Service) RestockItemsForOrder(tx *gorm.DB, orderID, sourceID string, items []RestockItem) error {
+	if sourceID == "" {
+		return fmt.Errorf("退款回补缺少幂等来源")
+	}
+	items, err := coalesceRestockItems(items)
+	if err != nil {
+		return err
+	}
 	for _, item := range items {
-		if item.Quantity <= 0 {
-			return fmt.Errorf("退款回补数量必须大于 0")
+		credential := models.InventoryRestockCredential{
+			ID:       RestockCredentialID(sourceID, item.SkuID),
+			SourceID: sourceID,
+			OrderID:  orderID,
+			SkuID:    item.SkuID,
+			Quantity: item.Quantity,
+		}
+		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&credential)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			var existing models.InventoryRestockCredential
+			if err := tx.First(&existing, "id = ?", credential.ID).Error; err != nil {
+				return err
+			}
+			if existing.OrderID != orderID || existing.Quantity != item.Quantity {
+				return fmt.Errorf("退款回补幂等键冲突")
+			}
+			continue
 		}
 		inv, err := ensureInventory(tx, item.SkuID)
 		if err != nil {
@@ -207,11 +232,44 @@ func (s Service) RestockItemsForOrder(tx *gorm.DB, orderID string, items []Resto
 		if err := tx.Save(&inv).Error; err != nil {
 			return err
 		}
-		if err := journal(tx, item.SkuID, orderID, "", "REFUND_RESTOCK", item.Quantity); err != nil {
+		if err := journal(tx, item.SkuID, orderID, credential.ID, "REFUND_RESTOCK", item.Quantity); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func coalesceRestockItems(items []RestockItem) ([]RestockItem, error) {
+	quantities := make(map[uint]int, len(items))
+	order := make([]uint, 0, len(items))
+	for _, item := range items {
+		if item.Quantity <= 0 {
+			return nil, fmt.Errorf("退款回补数量必须大于 0")
+		}
+		if _, ok := quantities[item.SkuID]; !ok {
+			order = append(order, item.SkuID)
+		}
+		quantities[item.SkuID] += item.Quantity
+	}
+	out := make([]RestockItem, 0, len(order))
+	for _, skuID := range order {
+		out = append(out, RestockItem{SkuID: skuID, Quantity: quantities[skuID]})
+	}
+	return out, nil
+}
+
+func RestockSourceID(refundID, afterSaleID string) (string, error) {
+	if refundID != "" {
+		return "refund:" + refundID, nil
+	}
+	if afterSaleID != "" {
+		return "aftersale:" + afterSaleID, nil
+	}
+	return "", fmt.Errorf("退款回补缺少 refundId 或 afterSaleId")
+}
+
+func RestockCredentialID(sourceID string, skuID uint) string {
+	return fmt.Sprintf("RSTOCK-%s-%d", sourceID, skuID)
 }
 
 func ReservationID(orderID string, skuID uint) string {

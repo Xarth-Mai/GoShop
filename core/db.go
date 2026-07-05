@@ -92,7 +92,7 @@ func migrationModelsForService(serviceName string) []interface{} {
 			&models.Role{}, &models.Permission{}, &models.RolePermission{},
 		}
 	case "goshop-inventory-service":
-		return []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}, &models.InboxEvent{}}
+		return []interface{}{&models.SkuInventory{}, &models.InventoryReservation{}, &models.InventoryJournal{}, &models.InventoryRestockCredential{}, &models.InboxEvent{}}
 	case "goshop-promotion-service":
 		return []interface{}{&models.Coupon{}, &models.UserCoupon{}, &models.InboxEvent{}}
 	case "goshop-order-service":

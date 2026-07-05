@@ -82,6 +82,17 @@ func (orderServer) CreateSeckillOrder(ctx context.Context, req *orderpb.CreateSe
 	return &orderpb.OrderStatusResponse{Status: "success"}, nil
 }
 
+func (orderServer) ApplyRefund(ctx context.Context, req *orderpb.ApplyRefundRequest) (*orderpb.OrderStatusResponse, error) {
+	db := writeDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	if err := ordersvc.NewService(db.WithContext(ctx)).ApplyRefund(req.GetOrderId(), uint(req.GetUserId()), req.GetReason(), req.GetProof()); err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &orderpb.OrderStatusResponse{Status: "success"}, nil
+}
+
 func (orderServer) CompleteRefund(ctx context.Context, req *orderpb.CompleteRefundRequest) (*orderpb.OrderStatusResponse, error) {
 	db := writeDB()
 	if db == nil {
@@ -133,6 +144,31 @@ func (inventoryServer) ReleaseStock(ctx context.Context, req *inventorypb.Releas
 	}
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return inventory.NewService(tx).ReleaseOrderReservations(tx, req.GetOrderId())
+	})
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &inventorypb.InventoryStatusResponse{Status: "success"}, nil
+}
+
+func (inventoryServer) RestockStock(ctx context.Context, req *inventorypb.RestockStockRequest) (*inventorypb.InventoryStatusResponse, error) {
+	db := writeDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	if req.GetOrderId() == "" || len(req.GetItems()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "missing orderId or items")
+	}
+	sourceID, err := inventory.RestockSourceID(req.GetRefundId(), req.GetAfterSaleId())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	items := make([]inventory.RestockItem, 0, len(req.GetItems()))
+	for _, item := range req.GetItems() {
+		items = append(items, inventory.RestockItem{SkuID: uint(item.GetSkuId()), Quantity: int(item.GetQuantity())})
+	}
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return inventory.NewService(tx).RestockItemsForOrder(tx, req.GetOrderId(), sourceID, items)
 	})
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())

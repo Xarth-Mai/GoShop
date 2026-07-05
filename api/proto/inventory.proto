@@ -32,6 +32,8 @@ message ReleaseStockRequest {
 message RestockStockRequest {
   string order_id = 1;
   repeated RestockItem items = 2;
+  string refund_id = 3;
+  string after_sale_id = 4;
 }
 
 message RestockItem {

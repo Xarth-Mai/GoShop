@@ -1,11 +1,11 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -100,14 +100,7 @@ func CreateReview(c *gin.Context) {
 }
 
 func checkReviewEligibility(orderID string, userID, skuID uint) (bool, error) {
-	var resp struct {
-		Eligible bool `json:"eligible"`
-	}
-	err := core.CallInternalService(core.DB, 8105, "GET", fmt.Sprintf("/api/internal/orders/%s/review-eligibility?userId=%d&skuId=%d", orderID, userID, skuID), nil, &resp)
-	if err != nil {
-		return false, err
-	}
-	return resp.Eligible, nil
+	return serviceclient.GetReviewEligibility(core.DB, orderID, userID, skuID)
 }
 
 // GetProductReviews 公开获取商品评价列表

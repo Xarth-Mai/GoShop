@@ -1,4 +1,4 @@
-FROM golang:1.26-bookworm AS go-builder
+FROM docker.io/library/golang:1.26-bookworm AS go-builder
 
 WORKDIR /src
 
@@ -20,7 +20,7 @@ RUN set -eux; \
       CGO_ENABLED=0 go build -ldflags="-s -w" -o "/out/${service}" "$dir"; \
     done
 
-FROM oven/bun:1.3-alpine AS web-builder
+FROM docker.io/oven/bun:1.3-alpine AS web-builder
 
 WORKDIR /src/web
 
@@ -30,7 +30,7 @@ RUN bun install --frozen-lockfile
 COPY web ./
 RUN bun run build
 
-FROM caddy:2-alpine
+FROM docker.io/library/caddy:2-alpine
 
 WORKDIR /app
 

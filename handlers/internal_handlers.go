@@ -405,33 +405,7 @@ func internalApplyOrderRefund(c *gin.Context) {
 		return
 	}
 
-	err := core.DB.Transaction(func(tx *gorm.DB) error {
-		var order models.Order
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ? AND user_id = ?", orderID, req.UserID).Error; err != nil {
-			return err
-		}
-		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
-			return fmt.Errorf("该订单当前状态不支持申请退款")
-		}
-		fromStatus := order.Status
-		order.Status = models.OrderStatusRefundApplying
-		order.AfterSaleStatus = models.AfterSaleStatusApplying
-		order.RefundReason = req.Reason
-		order.RefundProof = req.Proof
-		if err := tx.Save(&order).Error; err != nil {
-			return err
-		}
-		return tx.Create(&models.OrderStateLog{
-			OrderID:      order.ID,
-			FromStatus:   fromStatus,
-			ToStatus:     models.OrderStatusRefundApplying,
-			OperatorType: 1,
-			OperatorID:   req.UserID,
-			Event:        "AFTERSALE_APPLIED",
-			Remark:       req.Reason,
-		}).Error
-	})
-	if err != nil {
+	if err := ordersvc.NewService(core.DB).ApplyRefund(orderID, req.UserID, req.Reason, req.Proof); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -768,8 +742,10 @@ type InternalRestockItem struct {
 }
 
 type InternalRestockStockReq struct {
-	OrderID string                `json:"orderId"`
-	Items   []InternalRestockItem `json:"items"`
+	OrderID     string                `json:"orderId"`
+	RefundID    string                `json:"refundId"`
+	AfterSaleID string                `json:"afterSaleId"`
+	Items       []InternalRestockItem `json:"items"`
 }
 
 func internalRestockStock(c *gin.Context) {
@@ -782,15 +758,20 @@ func internalRestockStock(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing orderId or items"})
 		return
 	}
+	sourceID, err := inventory.RestockSourceID(req.RefundID, req.AfterSaleID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	items := make([]inventory.RestockItem, 0, len(req.Items))
 	for _, item := range req.Items {
 		items = append(items, inventory.RestockItem{SkuID: item.SkuID, Quantity: item.Quantity})
 	}
 
-	err := core.DB.Transaction(func(tx *gorm.DB) error {
+	err = core.DB.Transaction(func(tx *gorm.DB) error {
 		svc := inventory.NewService(tx)
-		return svc.RestockItemsForOrder(tx, req.OrderID, items)
+		return svc.RestockItemsForOrder(tx, req.OrderID, sourceID, items)
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

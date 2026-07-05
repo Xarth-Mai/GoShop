@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"GoShop/core"
 	"GoShop/internal/outbox"
 	"GoShop/internal/payment"
 	"GoShop/internal/serviceclient"
@@ -60,6 +59,14 @@ type orderRefundItem struct {
 
 func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
+		existing, err := findApplyingAfterSale(tx, userID, orderID)
+		if err != nil {
+			return err
+		}
+		if existing.ID != "" {
+			return nil
+		}
+
 		order, err := loadOrderRefundSource(tx, userID, orderID)
 		if err != nil {
 			return err
@@ -67,14 +74,12 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 			return fmt.Errorf("该订单当前状态不支持申请退款")
 		}
-		var applyingCount int64
-		if err := tx.Model(&models.AfterSaleOrder{}).
-			Where("order_id = ? AND status = ?", order.OrderID, models.AfterSaleStatusApplying).
-			Count(&applyingCount).Error; err != nil {
+		existing, err = findApplyingAfterSale(tx, userID, order.OrderID)
+		if err != nil {
 			return err
 		}
-		if applyingCount > 0 {
-			return fmt.Errorf("该订单已有售后申请处理中")
+		if existing.ID != "" {
+			return nil
 		}
 
 		afterSaleID := fmt.Sprintf("AS-%s-%d", order.OrderID, time.Now().UnixNano()%1000000)
@@ -159,8 +164,19 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 		if len(afterSale.Items) == 0 || afterSale.ApplyAmount <= 0 {
 			return fmt.Errorf("该订单已无可退商品或金额已超上限")
 		}
-		if err := tx.Create(&afterSale).Error; err != nil {
-			return err
+		items := afterSale.Items
+		afterSale.Items = nil
+		result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&afterSale)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return nil
+		}
+		if len(items) > 0 {
+			if err := tx.Create(&items).Error; err != nil {
+				return err
+			}
 		}
 
 		if err := markOrderRefundApplying(tx, order.OrderID, userID, req.RefundReason, req.RefundProof); err != nil {
@@ -236,13 +252,13 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 		}
 	}
 
-	restockItems := make([]map[string]interface{}, 0, len(afterSale.Items))
+	restockItems := make([]serviceclient.RestockStockItem, 0, len(afterSale.Items))
 	completeItems := make([]serviceclient.RefundCompleteItem, 0, len(afterSale.Items))
 	for _, item := range afterSale.Items {
-		restockItems = append(restockItems, map[string]interface{}{"skuId": item.SkuID, "quantity": item.Quantity})
+		restockItems = append(restockItems, serviceclient.RestockStockItem{SkuID: item.SkuID, Quantity: item.Quantity})
 		completeItems = append(completeItems, serviceclient.RefundCompleteItem{OrderItemID: item.OrderItemID, Amount: item.ApplyAmount})
 	}
-	if err := restockInventoryItems(tx, order.OrderID, restockItems); err != nil {
+	if err := restockInventoryItems(tx, order.OrderID, refund.ID, afterSale.ID, restockItems); err != nil {
 		return err
 	}
 	if err := completeOrderRefund(tx, order.OrderID, completeItems, "商家审核通过并模拟退款"); err != nil {
@@ -315,6 +331,17 @@ func sumRefundedAmount(tx *gorm.DB, orderID string) int {
 	return int(total)
 }
 
+func findApplyingAfterSale(tx *gorm.DB, userID uint, orderID string) (models.AfterSaleOrder, error) {
+	var afterSale models.AfterSaleOrder
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("order_id = ? AND user_id = ? AND status = ?", orderID, userID, models.AfterSaleStatusApplying).
+		First(&afterSale).Error
+	if err == gorm.ErrRecordNotFound {
+		return models.AfterSaleOrder{}, nil
+	}
+	return afterSale, err
+}
+
 func refundableQuantity(item models.OrderItem) int {
 	if item.Quantity <= 0 || item.PayableAmount <= 0 {
 		return 0
@@ -366,11 +393,7 @@ func loadOrderRefundSource(tx *gorm.DB, userID uint, orderID string) (orderRefun
 }
 
 func markOrderRefundApplying(tx *gorm.DB, orderID string, userID uint, reason, proof string) error {
-	return core.CallInternalService(tx, 8105, "POST", fmt.Sprintf("/api/internal/orders/%s/refund-apply", orderID), map[string]interface{}{
-		"userId": userID,
-		"reason": reason,
-		"proof":  proof,
-	}, nil)
+	return serviceclient.ApplyRefund(tx, orderID, userID, reason, proof)
 }
 
 func completeOrderRefund(tx *gorm.DB, orderID string, items []serviceclient.RefundCompleteItem, remark string) error {
@@ -381,9 +404,6 @@ func rejectOrderRefund(tx *gorm.DB, orderID string) error {
 	return serviceclient.RejectOrderRefund(tx, orderID)
 }
 
-func restockInventoryItems(tx *gorm.DB, orderID string, items []map[string]interface{}) error {
-	return core.CallInternalService(tx, 8103, "POST", "/api/internal/inventory/restock", map[string]interface{}{
-		"orderId": orderID,
-		"items":   items,
-	}, nil)
+func restockInventoryItems(tx *gorm.DB, orderID, refundID, afterSaleID string, items []serviceclient.RestockStockItem) error {
+	return serviceclient.RestockStock(tx, orderID, refundID, afterSaleID, items)
 }

@@ -170,6 +170,39 @@ func TestCallInternalService_Fallback(t *testing.T) {
 		}
 	})
 
+	t.Run("Inventory Restock Fallback Idempotent By RefundID", func(t *testing.T) {
+		orderID := "ORD-RESTOCK-FALLBACK"
+		refundID := "RF-RESTOCK-FALLBACK"
+		if err := db.Model(&models.SkuInventory{}).Where("sku_id = ?", 1).Updates(map[string]interface{}{
+			"available": 40,
+			"reserved":  0,
+			"sold":      4,
+		}).Error; err != nil {
+			t.Fatalf("reset inventory: %v", err)
+		}
+
+		reqBody := map[string]interface{}{
+			"orderId":  orderID,
+			"refundId": refundID,
+			"items": []map[string]interface{}{
+				{"skuId": uint(1), "quantity": 2},
+			},
+		}
+		for i := 0; i < 2; i++ {
+			if err := core.CallInternalService(db, 8103, "POST", "/api/internal/inventory/restock", reqBody, nil); err != nil {
+				t.Fatalf("restock fallback attempt %d failed: %v", i+1, err)
+			}
+		}
+
+		var inv models.SkuInventory
+		if err := db.First(&inv, "sku_id = ?", 1).Error; err != nil {
+			t.Fatalf("query inventory: %v", err)
+		}
+		if inv.Sold != 2 || inv.Available != 42 {
+			t.Fatalf("expected one restock only, got sold=%d available=%d", inv.Sold, inv.Available)
+		}
+	})
+
 	t.Run("User Address Snapshot and Missing Address Fallback", func(t *testing.T) {
 		addr := models.Address{
 			ID:            101,

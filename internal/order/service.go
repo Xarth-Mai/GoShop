@@ -225,8 +225,7 @@ func (s Service) GetOrderDetail(userID uint, orderID string) (Detail, error) {
 		detail.Reservations = reservations
 	}
 
-	var reviews []models.ProductReview
-	if err := core.CallInternalService(s.DB, 8102, "GET", fmt.Sprintf("/api/internal/reviews/by-order/%s?userId=%d", orderID, userID), nil, &reviews); err == nil {
+	if reviews, err := serviceclient.ListReviewsByOrder(s.DB, orderID, userID); err == nil {
 		detail.Reviews = reviews
 	}
 
@@ -421,6 +420,30 @@ func (s Service) CompleteRefund(orderID string, items []RefundCompleteItem, rema
 			return err
 		}
 		return appendStateLog(tx, order.ID, fromStatus, order.Status, 0, "AFTERSALE_APPROVED", remark)
+	})
+}
+
+func (s Service) ApplyRefund(orderID string, userID uint, reason, proof string) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var order models.Order
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ? AND user_id = ?", orderID, userID).Error; err != nil {
+			return err
+		}
+		if order.Status == models.OrderStatusRefundApplying || order.AfterSaleStatus == models.AfterSaleStatusApplying {
+			return nil
+		}
+		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
+			return fmt.Errorf("该订单当前状态不支持申请退款")
+		}
+		fromStatus := order.Status
+		order.Status = models.OrderStatusRefundApplying
+		order.AfterSaleStatus = models.AfterSaleStatusApplying
+		order.RefundReason = reason
+		order.RefundProof = proof
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+		return appendStateLog(tx, order.ID, fromStatus, models.OrderStatusRefundApplying, userID, "AFTERSALE_APPLIED", reason)
 	})
 }
 

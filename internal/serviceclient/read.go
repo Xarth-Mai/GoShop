@@ -20,8 +20,10 @@ import (
 	"GoShop/models"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
@@ -83,6 +85,10 @@ type OrderRefundItem struct {
 type AfterSalesByOrder struct {
 	AfterSales   []models.AfterSaleOrder `json:"afterSales"`
 	RefundOrders []models.RefundOrder    `json:"refundOrders"`
+}
+
+type SkuInventory struct {
+	Available int `json:"available"`
 }
 
 type CouponCandidate struct {
@@ -152,6 +158,23 @@ func GetProductCartSummary(db *gorm.DB, skuID uint) (ProductCartSummary, error) 
 	return out, err
 }
 
+func ListReviewsByOrder(db *gorm.DB, orderID string, userID uint) ([]models.ProductReview, error) {
+	var out []models.ProductReview
+	path := fmt.Sprintf("/api/internal/reviews/by-order/%s?userId=%d", orderID, userID)
+	err := read("product", db, 8102, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+		resp, err := productpb.NewProductInternalServiceClient(conn).ListReviewsByOrder(ctx, &productpb.ListReviewsByOrderRequest{OrderId: orderID, UserId: uint64(userID)})
+		if err != nil {
+			return err
+		}
+		out = make([]models.ProductReview, 0, len(resp.GetReviews()))
+		for _, review := range resp.GetReviews() {
+			out = append(out, reviewFromProto(review))
+		}
+		return nil
+	})
+	return out, err
+}
+
 func GetOrderPaymentSource(db *gorm.DB, userID uint, orderID string) (OrderPaymentSource, error) {
 	var out OrderPaymentSource
 	path := fmt.Sprintf("/api/internal/orders/%s/payment-source?userId=%d", orderID, userID)
@@ -207,6 +230,26 @@ func GetOrderRefundSource(db *gorm.DB, userID uint, orderID string) (OrderRefund
 	return out, err
 }
 
+func GetReviewEligibility(db *gorm.DB, orderID string, userID, skuID uint) (bool, error) {
+	var out struct {
+		Eligible bool `json:"eligible"`
+	}
+	path := fmt.Sprintf("/api/internal/orders/%s/review-eligibility?userId=%d&skuId=%d", orderID, userID, skuID)
+	err := read("order", db, 8105, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+		resp, err := orderpb.NewOrderInternalServiceClient(conn).GetReviewEligibility(ctx, &orderpb.GetReviewEligibilityRequest{
+			OrderId: orderID,
+			UserId:  uint64(userID),
+			SkuId:   uint64(skuID),
+		})
+		if err != nil {
+			return err
+		}
+		out.Eligible = resp.GetEligible()
+		return nil
+	})
+	return out.Eligible, err
+}
+
 func GetPaymentByOrder(db *gorm.DB, orderID string) (models.PaymentOrder, error) {
 	var out models.PaymentOrder
 	path := fmt.Sprintf("/api/internal/payments/by-order/%s", orderID)
@@ -216,6 +259,37 @@ func GetPaymentByOrder(db *gorm.DB, orderID string) (models.PaymentOrder, error)
 			return err
 		}
 		out = paymentFromProto(resp)
+		return nil
+	})
+	return out, err
+}
+
+func GetPendingAfterSaleCount(db *gorm.DB) (int64, error) {
+	var out struct {
+		Count int64 `json:"count"`
+	}
+	err := read("aftersale", db, 8107, http.MethodGet, "/api/internal/aftersales/pending-count", nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+		resp, err := aftersalepb.NewAfterSaleInternalServiceClient(conn).GetPendingAfterSaleCount(ctx, &aftersalepb.GetPendingAfterSaleCountRequest{})
+		if err != nil {
+			return err
+		}
+		out.Count = resp.GetCount()
+		return nil
+	})
+	return out.Count, err
+}
+
+func ListAllRefunds(db *gorm.DB) ([]models.RefundOrder, error) {
+	var out []models.RefundOrder
+	err := read("aftersale", db, 8107, http.MethodGet, "/api/internal/aftersales/all-refunds", nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+		resp, err := aftersalepb.NewAfterSaleInternalServiceClient(conn).ListAllRefunds(ctx, &aftersalepb.ListAllRefundsRequest{})
+		if err != nil {
+			return err
+		}
+		out = make([]models.RefundOrder, 0, len(resp.GetRefundOrders()))
+		for _, refund := range resp.GetRefundOrders() {
+			out = append(out, refundFromProto(refund))
+		}
 		return nil
 	})
 	return out, err
@@ -237,6 +311,20 @@ func GetAfterSalesByOrder(db *gorm.DB, orderID string) (AfterSalesByOrder, error
 		for _, refund := range resp.GetRefundOrders() {
 			out.RefundOrders = append(out.RefundOrders, refundFromProto(refund))
 		}
+		return nil
+	})
+	return out, err
+}
+
+func GetSkuInventory(db *gorm.DB, skuID uint) (SkuInventory, error) {
+	var out SkuInventory
+	path := fmt.Sprintf("/api/internal/inventory/skus/%d", skuID)
+	err := read("inventory", db, 8103, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+		resp, err := inventorypb.NewInventoryInternalServiceClient(conn).GetSkuInventory(ctx, &inventorypb.GetSkuInventoryRequest{SkuId: uint64(skuID)})
+		if err != nil {
+			return err
+		}
+		out.Available = int(resp.GetAvailable())
 		return nil
 	})
 	return out, err
@@ -290,11 +378,24 @@ func ListInventoryReservations(db *gorm.DB, orderID string) ([]models.InventoryR
 
 func read(service string, db *gorm.DB, httpPort int, method, path string, body, dest interface{}, call func(context.Context, *grpc.ClientConn) error) error {
 	if os.Getenv("GOSHOP_FORCE_INTERNAL_FALLBACK") != "1" {
-		if err := callGRPC(service, db, call); err == nil {
+		err := callGRPC(service, db, call)
+		if err == nil {
 			return nil
+		}
+		if !readFallbackAllowed(err) {
+			return err
 		}
 	}
 	return core.CallInternalService(db, httpPort, method, path, body, dest)
+}
+
+func readFallbackAllowed(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Unimplemented:
+		return true
+	default:
+		return false
+	}
 }
 
 func callGRPC(service string, db *gorm.DB, call func(context.Context, *grpc.ClientConn) error) error {
@@ -384,6 +485,22 @@ func skuFromProto(in *productpb.Sku) models.Sku {
 		}
 	}
 	return out
+}
+
+func reviewFromProto(in *productpb.ProductReview) models.ProductReview {
+	return models.ProductReview{
+		ID:        uint(in.GetId()),
+		UserID:    uint(in.GetUserId()),
+		Username:  in.GetUsername(),
+		SpuID:     uint(in.GetSpuId()),
+		SkuID:     uint(in.GetSkuId()),
+		OrderID:   in.GetOrderId(),
+		Rating:    int(in.GetRating()),
+		Comment:   in.GetComment(),
+		Images:    in.GetImages(),
+		Status:    int(in.GetStatus()),
+		CreatedAt: timeValue(in.GetCreatedAt()),
+	}
 }
 
 func paymentFromProto(in *paymentpb.PaymentOrder) models.PaymentOrder {

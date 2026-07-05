@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"GoShop/core"
 	"GoShop/internal/testutil"
@@ -26,12 +27,13 @@ func TestAdminGetDashboardStatsPaidRevenue(t *testing.T) {
 		t.Fatalf("clear orders: %v", err)
 	}
 
+	now := time.Now()
 	orders := []models.Order{
-		{ID: "PAID", UserID: 1, Status: models.OrderStatusPaid, PayableAmount: 100, TotalAmount: 999},
-		{ID: "SHIPPED", UserID: 1, Status: models.OrderStatusShipped, PayableAmount: 0, TotalAmount: 200},
-		{ID: "DONE", UserID: 1, Status: models.OrderStatusCompleted, PayableAmount: 300, TotalAmount: 999},
-		{ID: "PENDING", UserID: 1, Status: models.OrderStatusPendingPayment, PayableAmount: 400, TotalAmount: 400},
-		{ID: "CANCELED", UserID: 1, Status: models.OrderStatusCanceled, PayableAmount: 500, TotalAmount: 500},
+		{ID: "PAID", UserID: 1, Status: models.OrderStatusPaid, PayableAmount: 100, TotalAmount: 999, CreatedAt: now},
+		{ID: "SHIPPED", UserID: 1, Status: models.OrderStatusShipped, PayableAmount: 0, TotalAmount: 200, CreatedAt: now},
+		{ID: "DONE", UserID: 1, Status: models.OrderStatusCompleted, PayableAmount: 300, TotalAmount: 999, CreatedAt: now},
+		{ID: "PENDING", UserID: 1, Status: models.OrderStatusPendingPayment, PayableAmount: 400, TotalAmount: 400, CreatedAt: now},
+		{ID: "CANCELED", UserID: 1, Status: models.OrderStatusCanceled, PayableAmount: 500, TotalAmount: 500, CreatedAt: now},
 	}
 	if err := db.Create(&orders).Error; err != nil {
 		t.Fatalf("create orders: %v", err)

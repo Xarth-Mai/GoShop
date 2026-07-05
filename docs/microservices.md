@@ -4,7 +4,7 @@ This repository now supports two deployment shapes:
 
 1. `go run ./cmd/goshop-*-service`: single-repository, multi-process services routed by Caddy.
 
-The split has evolved from a transitional shared-DB split to a **fully decoupled physical microservice split**. Each service now connects to its own independent database schema and runs local database migrations on startup. Cross-service communication is achieved synchronously via point-to-point HTTP-RPC (with local unit-testing SQLite memory DB fallbacks to prevent import cycles and make local verification plug-and-play) and asynchronously via a NATS JetStream message bus with idempotent Inbox consumer reconciliation.
+The split has evolved from a transitional shared-DB split to a **fully decoupled physical microservice split**. Each service now connects to its own independent database schema and runs local database migrations on startup. Cross-service business calls are gRPC-first, with the existing point-to-point HTTP-RPC `/api/internal/*` surface kept only as rollback/compatibility fallback and local unit-test support. Asynchronous communication uses a NATS JetStream message bus with idempotent Inbox consumer reconciliation.
 
 ## Services
 
@@ -38,8 +38,8 @@ Each service supports configuration overrides via environment variables.
 
 4. **gRPC Runtime**:
    - Service binaries now start HTTP and gRPC in the same process and shut both down on `SIGINT`/`SIGTERM`.
-   - gRPC registers generated internal services plus real read handlers for address snapshot, product detail/cart-summary, order payment/refund source, payment by-order, aftersale by-order, and inventory reservations.
-   - Business clients use gRPC first for the migrated reads, then fall back to the existing HTTP-RPC path; `/api/internal/*` remains the rollback and compatibility surface.
+   - gRPC registers generated internal services plus real read handlers for address snapshot, product detail/cart-summary/review lookup, order payment/refund/review eligibility source, payment by-order, aftersale by-order/reporting reads, and inventory reservations/SKU stock; migrated writes include stock reserve/release/restock, coupon lock/release, cart clear, and order cancel/seckill/refund state transitions.
+   - Business clients use gRPC first for migrated reads and writes, then fall back to the existing HTTP-RPC path; `/api/internal/*` remains the rollback and compatibility surface.
    - Unary gRPC calls require metadata `x-internal-token` matching `server.internal_token`; health checks are left open for probes.
 
 ### Port and Configuration Overrides
@@ -77,10 +77,11 @@ Each microservice supports configuration and port adjustments via environment va
    - Third Priority: if a caller uses the shared runtime without a service default, `server.grpc_port` is used.
    - If no gRPC port is configured and no service default is provided, gRPC is disabled and HTTP still starts normally.
 
-4. **gRPC Read Client Rollback**:
-   - Set `GOSHOP_FORCE_INTERNAL_FALLBACK=1` to force migrated read clients back to HTTP-RPC plus local fallback.
+4. **gRPC Client Fallback And Rollback**:
+   - Set `GOSHOP_FORCE_INTERNAL_FALLBACK=1` only in tests or a temporary rollback window to force migrated clients back to HTTP-RPC plus local fallback.
    - Override a migrated target with `GOSHOP_USER_GRPC_ADDR`, `GOSHOP_PRODUCT_GRPC_ADDR`, `GOSHOP_INVENTORY_GRPC_ADDR`, `GOSHOP_PROMOTION_GRPC_ADDR`, `GOSHOP_ORDER_GRPC_ADDR`, `GOSHOP_PAYMENT_GRPC_ADDR`, `GOSHOP_AFTERSALE_GRPC_ADDR`, or `GOSHOP_CART_GRPC_ADDR`.
    - In Kubernetes, set those variables to Service DNS names such as `goshop-inventory-service:9103`; locally they default to `127.0.0.1:9101-9108`.
+   - Do not default-disable HTTP fallback until real Docker/Kubernetes gRPC health and business-flow validation has passed. The operator who enables the force-fallback switch owns removing it after the incident/test.
 
 5. **Kubernetes Configuration Overrides**:
    - `deploy/k8s/` keeps `config.yaml` non-sensitive and injects sensitive/runtime values through explicit environment variables.
@@ -127,48 +128,49 @@ Current NATS JetStream events:
 
 ---
 
-## Internal Synchronous HTTP-RPC Contracts
+## Internal Synchronous Compatibility Contracts
 
-To ensure absolute database isolation, services communicate synchronously via point-to-point HTTP-RPC under the `/api/internal/*` path.
+To ensure absolute database isolation, services now communicate synchronously through generated gRPC internal services first. The `/api/internal/*` HTTP-RPC path remains a private compatibility and rollback surface, not the public API.
 All internal requests require a secure verification header:
 
 - `X-Internal-Token`: `goshop_internal_communication_secret_token`
 
 The Go implementation also contains local SQLite/GORM fallback handlers in `core.CallInternalService` so monolith mode and unit tests can run without launching all service processes.
 HTTP-RPC failures now include `method`, `path`, `targetPort`, and HTTP `status` where available; network failures still trigger the existing local fallback path without changing fallback conditions.
+Swagger (`docs/swagger.yaml`) documents only external HTTP API paths. Internal gRPC contracts live in `api/proto/*.proto`, and `/api/internal/*` must stay out of the gateway/public API surface.
 
 ### HTTP-RPC Contract Matrix
 
-This matrix is the source of truth for the current HTTP-RPC surface before proto splitting. `caller service` excludes `core/*_test.go` fallback/client tests; those test paths are covered by the same contract rows.
+This matrix is the source of truth for the current HTTP-RPC fallback surface after gRPC-first migration. `caller service` excludes `core/*_test.go` fallback/client tests; those test paths are covered by the same contract rows.
 
 | Method | Path | Owner service | Caller service | Type | Auto retry | Local fallback | Original docs status | gRPC priority |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | GET | `/api/internal/addresses/:id/snapshot?userId=:userId` | user | checkout, order | read | allowed | yes | existing | P0 |
 | GET | `/api/internal/products/:id` | product | checkout, order, inventory, admin order | read | allowed | yes | existing | P0 |
 | GET | `/api/internal/products/:id/cart-summary` | product | cart, order dashboard | read | allowed | yes | response updated | P1 |
-| GET | `/api/internal/reviews/by-order/:orderId?userId=:userId` | product | order | read | allowed | no | added | P2 |
+| GET | `/api/internal/reviews/by-order/:orderId?userId=:userId` | product | order | read | allowed | no | gRPC-first, HTTP fallback | P2 |
 | POST | `/api/internal/inventory/reserve` | inventory | order | idempotent write by `orderId + skuId` | explicit idempotency key only | yes | existing | P0 |
 | POST | `/api/internal/inventory/release` | inventory | order | idempotent write | allowed | yes | existing | P0 |
-| POST | `/api/internal/inventory/restock` | inventory | aftersale | non-idempotent write | forbidden | yes | existing, retry corrected | P0 |
+| POST | `/api/internal/inventory/restock` | inventory | aftersale | idempotent write by `refundId/afterSaleId + skuId` | explicit idempotency key only | yes | gRPC-first, HTTP fallback | P0 |
 | GET | `/api/internal/inventory/reservations/:orderId` | inventory | order | read | allowed | yes | existing | P1 |
-| GET | `/api/internal/inventory/skus/:skuId` | inventory | product | read | allowed | no | added | P1 |
+| GET | `/api/internal/inventory/skus/:skuId` | inventory | product | read | allowed | no | gRPC-first, HTTP fallback | P1 |
 | POST | `/api/internal/promotion/candidates` | promotion | checkout | read | allowed | yes | gRPC-first, HTTP fallback | P0 |
 | POST | `/api/internal/promotion/lock` | promotion | order | idempotent write by `orderId` | explicit idempotency key only | yes | existing | P0 |
 | POST | `/api/internal/promotion/release` | promotion | order | idempotent write | allowed | yes | existing | P0 |
 | POST | `/api/internal/orders/seckill-create` | order | inventory, order fallback route | idempotent write by `orderId` | explicit idempotency key only | yes | existing | P0 |
 | GET | `/api/internal/orders/:id/payment-source?userId=:userId` | order | payment | read | allowed | yes | existing | P0 |
 | GET | `/api/internal/orders/:id/refund-source?userId=:userId` | order | aftersale | read | allowed | yes | existing | P0 |
-| GET | `/api/internal/orders/:id/review-eligibility?userId=:userId&skuId=:skuId` | order | product | read | allowed | yes | existing | P1 |
+| GET | `/api/internal/orders/:id/review-eligibility?userId=:userId&skuId=:skuId` | order | product | read | allowed | yes | gRPC-first, HTTP fallback | P1 |
 | POST | `/api/internal/orders/:id/cancel-pending` | order | scheduler | idempotent write | allowed | yes | existing | P0 |
 | GET | `/api/internal/orders/expired-pending?limit=:limit` | order | scheduler | read | allowed | yes | existing | P0 |
-| POST | `/api/internal/orders/:id/refund-apply` | order | aftersale | non-idempotent write | forbidden | yes | existing | P0 |
+| POST | `/api/internal/orders/:id/refund-apply` | order | aftersale | idempotent write by current Applying `orderId + userId` | explicit idempotency key only | yes | gRPC-first, HTTP fallback | P0 |
 | POST | `/api/internal/orders/:id/refund-complete` | order | aftersale | idempotent write by order refund state | allowed | yes | existing | P0 |
 | POST | `/api/internal/orders/:id/refund-reject` | order | aftersale | idempotent write | allowed | yes | existing | P0 |
 | POST | `/api/internal/orders/:id/ship` | order | none found | non-idempotent write | forbidden | no | added | P1 |
 | GET | `/api/internal/payments/by-order/:orderId` | payment | order, admin order | read | allowed | yes | existing | P1 |
 | GET | `/api/internal/aftersales/by-order/:orderId` | aftersale | order, admin order | read | allowed | yes | existing | P1 |
-| GET | `/api/internal/aftersales/pending-count` | aftersale | order dashboard | read | allowed | yes | existing | P2 |
-| GET | `/api/internal/aftersales/all-refunds` | aftersale | payment | read | allowed | yes | existing | P2 |
+| GET | `/api/internal/aftersales/pending-count` | aftersale | order dashboard | read | allowed | yes | gRPC-first, HTTP fallback | P2 |
+| GET | `/api/internal/aftersales/all-refunds` | aftersale | payment | read | allowed | yes | gRPC-first, HTTP fallback | P2 |
 | POST | `/api/internal/cart/clear-items` | cart | order | idempotent write | allowed | yes | existing | P1 |
 
 Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 = user/admin aggregation or operational command; P2 = dashboard/reporting/optional enrichment.
@@ -209,6 +211,7 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 #### GET `/api/internal/reviews/by-order/:orderId?userId=:userId`
 
 - **Description**: Fetch product reviews already submitted for an order, optionally scoped to a user.
+- **gRPC**: `ProductInternalService.ListReviewsByOrder` is the primary order-detail client path; HTTP-RPC remains the fallback.
 - **Response**: Array of `ProductReview` objects.
 
 ### 3. Inventory Service (:8103)
@@ -238,8 +241,9 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 
 #### POST `/api/internal/inventory/restock`
 
-- **Description**: Restock sold inventory by SKU/quantity after approved aftersale.
-- **Payload**: `{ "orderId": "GS-1700000-01", "items": [{ "skuId": 1, "quantity": 1 }] }`
+- **Description**: Restock sold inventory by SKU/quantity after approved aftersale. Inventory owns the persistent dedupe credential and only applies the first request for each `refundId/afterSaleId + skuId`.
+- **gRPC**: `InventoryInternalService.RestockStock` is the primary aftersale approval path; HTTP-RPC remains the fallback when gRPC is unavailable, deadline exceeded, or unimplemented.
+- **Payload**: `{ "orderId": "GS-1700000-01", "refundId": "RF-1700000-01", "afterSaleId": "AS-GS-1700000-01-123", "items": [{ "skuId": 1, "quantity": 1 }] }`
 - **Response**: `{ "status": "success" }`
 
 #### GET `/api/internal/inventory/reservations/:orderId`
@@ -250,6 +254,7 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 #### GET `/api/internal/inventory/skus/:skuId`
 
 - **Description**: Fetch available inventory for a SKU for product detail display.
+- **gRPC**: `InventoryInternalService.GetSkuInventory` is the primary product-detail client path; HTTP-RPC remains the fallback.
 - **Response**: `{ "available": 10 }`
 
 ### 4. Promotion/Coupon Service (:8104)
@@ -338,7 +343,8 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 
 #### POST `/api/internal/orders/:id/refund-apply`
 
-- **Description**: Mark an order as refund-applying after aftersale service accepts an application.
+- **Description**: Mark an order as refund-applying after aftersale service accepts an application. A duplicate current Applying request for the same `orderId + userId` is a stable success and does not append another state log.
+- **gRPC**: `OrderInternalService.ApplyRefund` is the primary aftersale application path; HTTP-RPC remains the fallback when gRPC is unavailable, deadline exceeded, or unimplemented.
 - **Payload**: `{ "userId": 1, "reason": "不想要了", "proof": "https://..." }`
 - **Response**: `{ "status": "success" }`
 
@@ -356,6 +362,7 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 #### GET `/api/internal/orders/:id/review-eligibility?userId=:userId&skuId=:skuId`
 
 - **Description**: Check if user has eligibility to review SKU in completed order.
+- **gRPC**: `OrderInternalService.GetReviewEligibility` is the primary review-submit client path; HTTP-RPC remains the fallback.
 - **Response**: `{ "eligible": true }`
 
 #### POST `/api/internal/orders/:id/ship`
@@ -388,11 +395,13 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 #### GET `/api/internal/aftersales/all-refunds`
 
 - **Description**: Fetch all refund orders for reconciliation/reconciliation reports.
+- **gRPC**: `AfterSaleInternalService.ListAllRefunds` is the primary admin finance client path; HTTP-RPC remains the fallback.
 - **Response**: Array of `RefundOrder` objects.
 
 #### GET `/api/internal/aftersales/pending-count`
 
 - **Description**: Fetch pending aftersale application count for admin dashboard aggregation.
+- **gRPC**: `AfterSaleInternalService.GetPendingAfterSaleCount` is the primary admin dashboard client path; HTTP-RPC remains the fallback.
 - **Response**: `{ "count": 1 }`
 
 ### 8. Cart Service (:8108)
@@ -406,12 +415,12 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 ## gRPC Service Boundary Recommendations
 
 - `user.proto`: address snapshot read is migrated to gRPC client with HTTP fallback.
-- `product.proto`: SKU detail and cart-summary reads are migrated to gRPC client with HTTP fallback; review lookup remains HTTP-RPC P2.
-- `inventory.proto`: reservation read plus reserve/release writes are migrated to gRPC client with HTTP fallback. Restock remains HTTP-RPC because it is not deduplicated yet; SKU-stock read remains P2.
+- `product.proto`: SKU detail, cart-summary, and review lookup reads are migrated to gRPC client with HTTP fallback.
+- `inventory.proto`: reservation and SKU-stock reads plus reserve/release/restock writes are migrated to gRPC client with HTTP fallback. Restock keeps `refundId/afterSaleId + skuId` as the idempotency boundary.
 - `promotion.proto`: candidates read plus lock/release writes are migrated to gRPC client with HTTP fallback. Keep `orderId` on lock/release as the retry boundary.
-- `order.proto`: payment-source/refund-source/expired-pending reads and cancel-pending/refund-complete/refund-reject/seckill-create writes are migrated to gRPC client with HTTP fallback. Refund-apply remains HTTP-RPC because it is not idempotent.
+- `order.proto`: payment-source/refund-source/review-eligibility/expired-pending reads and cancel-pending/refund-apply/refund-complete/refund-reject/seckill-create writes are migrated to gRPC client with HTTP fallback. Refund-apply is stable for duplicate current Applying requests.
 - `payment.proto`: by-order read is migrated to gRPC client with HTTP fallback.
-- `aftersale.proto`: by-order read is migrated to gRPC client with HTTP fallback; reporting reads remain HTTP-RPC P2.
+- `aftersale.proto`: by-order and reporting reads are migrated to gRPC client with HTTP fallback.
 - `cart.proto`: clear-items write is migrated to gRPC client with HTTP fallback; it remains best-effort in the caller.
 
 ### Write gRPC Migration Strategy
@@ -427,8 +436,8 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 | `POST /api/internal/orders/:id/refund-complete` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; order refund state guards idempotency |
 | `POST /api/internal/orders/:id/refund-reject` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; rejected state is stable no-op |
 | `POST /api/internal/orders/seckill-create` | seckill handler -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `orderId` is the idempotency boundary |
-| `POST /api/internal/inventory/restock` | aftersale -> inventory HTTP-RPC | not migrated | no automatic retry; blocked until refund-source dedupe exists |
-| `POST /api/internal/orders/:id/refund-apply` | aftersale -> order HTTP-RPC | not migrated | no automatic retry; non-idempotent today |
+| `POST /api/internal/inventory/restock` | aftersale -> inventory gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `refundId/afterSaleId + skuId` is the idempotency boundary |
+| `POST /api/internal/orders/:id/refund-apply` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; current Applying `orderId + userId` is the idempotency boundary |
 
 ## Database Bootstrap And Seed Data
 

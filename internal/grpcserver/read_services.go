@@ -12,6 +12,7 @@ import (
 	"GoShop/api/gen/productpb"
 	"GoShop/api/gen/userpb"
 	"GoShop/core"
+	inventoryservice "GoShop/internal/inventory"
 	"GoShop/models"
 
 	"google.golang.org/grpc/codes"
@@ -103,8 +104,24 @@ func (productServer) GetCartSummary(ctx context.Context, req *productpb.GetCartS
 	}, nil
 }
 
-func (productServer) ListReviewsByOrder(context.Context, *productpb.ListReviewsByOrderRequest) (*productpb.ListReviewsByOrderResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListReviewsByOrder not migrated")
+func (productServer) ListReviewsByOrder(ctx context.Context, req *productpb.ListReviewsByOrderRequest) (*productpb.ListReviewsByOrderResponse, error) {
+	db := readDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	query := db.WithContext(ctx).Where("order_id = ?", req.GetOrderId())
+	if req.GetUserId() > 0 {
+		query = query.Where("user_id = ?", req.GetUserId())
+	}
+	var reviews []models.ProductReview
+	if err := query.Order("created_at desc").Find(&reviews).Error; err != nil {
+		return nil, err
+	}
+	resp := &productpb.ListReviewsByOrderResponse{Reviews: make([]*productpb.ProductReview, 0, len(reviews))}
+	for _, review := range reviews {
+		resp.Reviews = append(resp.Reviews, reviewToProto(review))
+	}
+	return resp, nil
 }
 
 type orderServer struct {
@@ -182,6 +199,23 @@ func (orderServer) GetRefundSource(ctx context.Context, req *orderpb.GetRefundSo
 	}, nil
 }
 
+func (orderServer) GetReviewEligibility(ctx context.Context, req *orderpb.GetReviewEligibilityRequest) (*orderpb.ReviewEligibility, error) {
+	db := readDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	var count int64
+	err := db.WithContext(ctx).Model(&models.Order{}).
+		Joins("JOIN order_items ON order_items.order_id = orders.id").
+		Where("orders.id = ? AND orders.user_id = ? AND orders.status = ? AND order_items.sku_id = ?",
+			req.GetOrderId(), req.GetUserId(), models.OrderStatusCompleted, req.GetSkuId()).
+		Count(&count).Error
+	if err != nil {
+		return nil, err
+	}
+	return &orderpb.ReviewEligibility{Eligible: count > 0}, nil
+}
+
 type inventoryServer struct {
 	inventorypb.UnimplementedInventoryInternalServiceServer
 }
@@ -200,6 +234,21 @@ func (inventoryServer) ListReservations(ctx context.Context, req *inventorypb.Li
 		resp.Reservations = append(resp.Reservations, reservationToProto(reservation))
 	}
 	return resp, nil
+}
+
+func (inventoryServer) GetSkuInventory(ctx context.Context, req *inventorypb.GetSkuInventoryRequest) (*inventorypb.SkuInventory, error) {
+	db := core.DB
+	if db == nil {
+		db = readDB()
+	}
+	if db == nil {
+		return nil, missingDB()
+	}
+	stock, err := inventoryservice.NewService(db).GetAvailableStock(db.WithContext(ctx), uint(req.GetSkuId()))
+	if err != nil {
+		return nil, status.Error(codes.NotFound, "sku inventory not found")
+	}
+	return &inventorypb.SkuInventory{Available: int32(stock)}, nil
 }
 
 type paymentServer struct {
@@ -248,6 +297,34 @@ func (afterSaleServer) GetAfterSalesByOrder(ctx context.Context, req *aftersalep
 	return resp, nil
 }
 
+func (afterSaleServer) GetPendingAfterSaleCount(ctx context.Context, _ *aftersalepb.GetPendingAfterSaleCountRequest) (*aftersalepb.PendingAfterSaleCount, error) {
+	db := readDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	var count int64
+	if err := db.WithContext(ctx).Model(&models.AfterSaleOrder{}).Where("status = ?", models.AfterSaleStatusApplying).Count(&count).Error; err != nil {
+		return nil, err
+	}
+	return &aftersalepb.PendingAfterSaleCount{Count: count}, nil
+}
+
+func (afterSaleServer) ListAllRefunds(ctx context.Context, _ *aftersalepb.ListAllRefundsRequest) (*aftersalepb.ListAllRefundsResponse, error) {
+	db := readDB()
+	if db == nil {
+		return nil, missingDB()
+	}
+	var refunds []models.RefundOrder
+	if err := db.WithContext(ctx).Find(&refunds).Error; err != nil {
+		return nil, err
+	}
+	resp := &aftersalepb.ListAllRefundsResponse{RefundOrders: make([]*aftersalepb.RefundOrder, 0, len(refunds))}
+	for _, refund := range refunds {
+		resp.RefundOrders = append(resp.RefundOrders, refundToProto(refund))
+	}
+	return resp, nil
+}
+
 func skuToProto(sku models.Sku) *productpb.Sku {
 	resp := &productpb.Sku{
 		Id:          uint64(sku.ID),
@@ -276,6 +353,22 @@ func skuToProto(sku models.Sku) *productpb.Sku {
 		}
 	}
 	return resp
+}
+
+func reviewToProto(review models.ProductReview) *productpb.ProductReview {
+	return &productpb.ProductReview{
+		Id:        uint64(review.ID),
+		UserId:    uint64(review.UserID),
+		Username:  review.Username,
+		SpuId:     uint64(review.SpuID),
+		SkuId:     uint64(review.SkuID),
+		OrderId:   review.OrderID,
+		Rating:    int32(review.Rating),
+		Comment:   review.Comment,
+		Images:    review.Images,
+		Status:    int32(review.Status),
+		CreatedAt: timestamppb.New(review.CreatedAt),
+	}
 }
 
 func reservationToProto(reservation models.InventoryReservation) *inventorypb.InventoryReservation {

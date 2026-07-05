@@ -70,11 +70,8 @@ func AdminGetDashboardStats(c *gin.Context) {
 
 	// 3. 待处理退款单
 	var pendingRefundCount int64
-	var pendingResp struct {
-		Count int64 `json:"count"`
-	}
-	if err := core.CallInternalService(core.DB, 8107, "GET", "/api/internal/aftersales/pending-count", nil, &pendingResp); err == nil {
-		pendingRefundCount = pendingResp.Count
+	if count, err := serviceclient.GetPendingAfterSaleCount(core.DB); err == nil {
+		pendingRefundCount = count
 	}
 
 	// 4. 热销商品排行榜前 5。订单服务只聚合 sku_id，商品名称通过产品服务内部契约补齐。

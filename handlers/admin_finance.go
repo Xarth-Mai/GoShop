@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -100,7 +101,7 @@ func AdminGetReconciliationRecords(c *gin.Context) {
 	// 2. 跨微服务调取退款单
 	var refunds []models.RefundOrder
 	// Note: internal aftersales API usually returns all refunds. We will filter them in-memory or database fallback
-	aftersalesErr := core.CallInternalService(core.DB, 8107, "GET", "/api/internal/aftersales/all-refunds", nil, &refunds)
+	refunds, aftersalesErr := serviceclient.ListAllRefunds(core.DB)
 	if aftersalesErr != nil {
 		// Fallback to local DB query
 		refQuery := db.Model(&models.RefundOrder{})

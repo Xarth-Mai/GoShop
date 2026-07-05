@@ -1,12 +1,12 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"unicode"
 
 	"GoShop/core"
+	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -173,10 +173,7 @@ func GetProduct(c *gin.Context) {
 	}
 
 	for i := range product.Skus {
-		var stockResp struct {
-			Available int `json:"available"`
-		}
-		if err := core.CallInternalService(core.ReplicaDB, 8103, "GET", fmt.Sprintf("/api/internal/inventory/skus/%d", product.Skus[i].ID), nil, &stockResp); err == nil {
+		if stockResp, err := serviceclient.GetSkuInventory(core.ReplicaDB, product.Skus[i].ID); err == nil {
 			product.Skus[i].Stock = stockResp.Available
 		}
 	}

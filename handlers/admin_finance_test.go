@@ -27,6 +27,8 @@ func TestAdminGetReconciliationRecords(t *testing.T) {
 		t.Fatalf("AutoMigrate failed: %v", err)
 	}
 
+	baseTime := time.Date(2026, 7, 4, 12, 0, 0, 0, time.UTC)
+
 	// Create test payment orders
 	p1 := models.PaymentOrder{
 		ID:             "PAY-1",
@@ -35,7 +37,7 @@ func TestAdminGetReconciliationRecords(t *testing.T) {
 		Status:         models.PaymentStatusPaid,
 		ChannelTradeNo: "TRADE-1",
 		IdempotencyKey: "idem-1",
-		CreatedAt:      time.Now().AddDate(0, 0, -2), // 2 days ago
+		CreatedAt:      baseTime.AddDate(0, 0, -2), // 2 days ago
 	}
 	p2 := models.PaymentOrder{
 		ID:             "PAY-2",
@@ -44,7 +46,7 @@ func TestAdminGetReconciliationRecords(t *testing.T) {
 		Status:         models.PaymentStatusPaid,
 		ChannelTradeNo: "TRADE-2",
 		IdempotencyKey: "idem-2",
-		CreatedAt:      time.Now(),
+		CreatedAt:      baseTime,
 	}
 	db.Create(&p1)
 	db.Create(&p2)
@@ -57,7 +59,7 @@ func TestAdminGetReconciliationRecords(t *testing.T) {
 		Status:          models.RefundStatusSuccess,
 		ChannelRefundNo: "REF-TRADE-1",
 		IdempotencyKey:  "idem-ref-1",
-		CreatedAt:       time.Now().AddDate(0, 0, -1), // 1 day ago
+		CreatedAt:       baseTime.AddDate(0, 0, -1), // 1 day ago
 	}
 	db.Create(&r1)
 
@@ -148,7 +150,7 @@ func TestAdminGetReconciliationRecords(t *testing.T) {
 	})
 
 	t.Run("Query with date range filter", func(t *testing.T) {
-		yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+		yesterday := baseTime.AddDate(0, 0, -1).Format("2006-01-02")
 		req, _ := http.NewRequest("GET", "/api/admin/finance/reconciliation?startDate="+yesterday, nil)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)

@@ -30,6 +30,11 @@ type RefundCompleteItem struct {
 	Amount      int  `json:"amount"`
 }
 
+type RestockStockItem struct {
+	SkuID    uint `json:"skuId"`
+	Quantity int  `json:"quantity"`
+}
+
 type CancelPendingOrderResult struct {
 	OrderID  string `json:"orderId"`
 	Status   int    `json:"status"`
@@ -141,6 +146,17 @@ func ReserveStock(db *gorm.DB, orderID string, userID uint, items []ReserveStock
 	})
 }
 
+func ApplyRefund(db *gorm.DB, orderID string, userID uint, reason, proof string) error {
+	return write("order", db, 8105, http.MethodPost, fmt.Sprintf("/api/internal/orders/%s/refund-apply", orderID), map[string]interface{}{
+		"userId": userID,
+		"reason": reason,
+		"proof":  proof,
+	}, nil, func(ctx context.Context, conn *grpc.ClientConn) error {
+		_, err := orderpb.NewOrderInternalServiceClient(conn).ApplyRefund(ctx, &orderpb.ApplyRefundRequest{OrderId: orderID, UserId: uint64(userID), Reason: reason, Proof: proof})
+		return err
+	})
+}
+
 func CompleteOrderRefund(db *gorm.DB, orderID string, items []RefundCompleteItem, remark string) error {
 	return write("order", db, 8105, http.MethodPost, fmt.Sprintf("/api/internal/orders/%s/refund-complete", orderID), map[string]interface{}{
 		"items":  items,
@@ -151,6 +167,27 @@ func CompleteOrderRefund(db *gorm.DB, orderID string, items []RefundCompleteItem
 			pbItems = append(pbItems, &orderpb.CompleteRefundItem{OrderItemId: uint64(item.OrderItemID), Amount: int64(item.Amount)})
 		}
 		_, err := orderpb.NewOrderInternalServiceClient(conn).CompleteRefund(ctx, &orderpb.CompleteRefundRequest{OrderId: orderID, Items: pbItems, Remark: remark})
+		return err
+	})
+}
+
+func RestockStock(db *gorm.DB, orderID, refundID, afterSaleID string, items []RestockStockItem) error {
+	return write("inventory", db, 8103, http.MethodPost, "/api/internal/inventory/restock", map[string]interface{}{
+		"orderId":     orderID,
+		"refundId":    refundID,
+		"afterSaleId": afterSaleID,
+		"items":       items,
+	}, nil, func(ctx context.Context, conn *grpc.ClientConn) error {
+		pbItems := make([]*inventorypb.RestockItem, 0, len(items))
+		for _, item := range items {
+			pbItems = append(pbItems, &inventorypb.RestockItem{SkuId: uint64(item.SkuID), Quantity: int32(item.Quantity)})
+		}
+		_, err := inventorypb.NewInventoryInternalServiceClient(conn).RestockStock(ctx, &inventorypb.RestockStockRequest{
+			OrderId:     orderID,
+			RefundId:    refundID,
+			AfterSaleId: afterSaleID,
+			Items:       pbItems,
+		})
 		return err
 	})
 }

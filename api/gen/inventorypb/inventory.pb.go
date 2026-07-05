@@ -182,6 +182,8 @@ type RestockStockRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrderId       string                 `protobuf:"bytes,1,opt,name=order_id,json=orderId,proto3" json:"order_id,omitempty"`
 	Items         []*RestockItem         `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	RefundId      string                 `protobuf:"bytes,3,opt,name=refund_id,json=refundId,proto3" json:"refund_id,omitempty"`
+	AfterSaleId   string                 `protobuf:"bytes,4,opt,name=after_sale_id,json=afterSaleId,proto3" json:"after_sale_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -228,6 +230,20 @@ func (x *RestockStockRequest) GetItems() []*RestockItem {
 		return x.Items
 	}
 	return nil
+}
+
+func (x *RestockStockRequest) GetRefundId() string {
+	if x != nil {
+		return x.RefundId
+	}
+	return ""
+}
+
+func (x *RestockStockRequest) GetAfterSaleId() string {
+	if x != nil {
+		return x.AfterSaleId
+	}
+	return ""
 }
 
 type RestockItem struct {
@@ -623,10 +639,12 @@ const file_inventory_proto_rawDesc = "" +
 	"\x06sku_id\x18\x01 \x01(\x04R\x05skuId\x12\x10\n" +
 	"\x03qty\x18\x02 \x01(\x05R\x03qty\"0\n" +
 	"\x13ReleaseStockRequest\x12\x19\n" +
-	"\border_id\x18\x01 \x01(\tR\aorderId\"h\n" +
+	"\border_id\x18\x01 \x01(\tR\aorderId\"\xa9\x01\n" +
 	"\x13RestockStockRequest\x12\x19\n" +
 	"\border_id\x18\x01 \x01(\tR\aorderId\x126\n" +
-	"\x05items\x18\x02 \x03(\v2 .goshop.inventory.v1.RestockItemR\x05items\"@\n" +
+	"\x05items\x18\x02 \x03(\v2 .goshop.inventory.v1.RestockItemR\x05items\x12\x1b\n" +
+	"\trefund_id\x18\x03 \x01(\tR\brefundId\x12\"\n" +
+	"\rafter_sale_id\x18\x04 \x01(\tR\vafterSaleId\"@\n" +
 	"\vRestockItem\x12\x15\n" +
 	"\x06sku_id\x18\x01 \x01(\x04R\x05skuId\x12\x1a\n" +
 	"\bquantity\x18\x02 \x01(\x05R\bquantity\"4\n" +

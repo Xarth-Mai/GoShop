@@ -181,8 +181,8 @@ type AccountingEntry struct {
 
 type AfterSaleOrder struct {
 	ID               string          `gorm:"primaryKey;column:id;type:varchar(64)" json:"id"`
-	OrderID          string          `gorm:"column:order_id;type:varchar(64);not null;index" json:"orderId"`
-	UserID           uint            `gorm:"column:user_id;not null;index" json:"userId"`
+	OrderID          string          `gorm:"column:order_id;type:varchar(64);not null;index;uniqueIndex:idx_aftersale_applying_order_user,where:status = 10" json:"orderId"`
+	UserID           uint            `gorm:"column:user_id;not null;index;uniqueIndex:idx_aftersale_applying_order_user,where:status = 10" json:"userId"`
 	Type             int             `gorm:"column:type;not null" json:"type"`
 	Status           int             `gorm:"column:status;not null" json:"status"`
 	Reason           string          `gorm:"column:reason;type:varchar(256)" json:"reason"`
