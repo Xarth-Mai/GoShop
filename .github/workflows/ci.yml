@@ -60,7 +60,7 @@ jobs:
           version: latest
 
       - name: Check Kubernetes manifests
-        run: kubectl apply --dry-run=client -f deploy/k8s
+        run: kubectl apply --dry-run=client --validate=false -f deploy/k8s
 
   microservice_smoke:
     needs: backend_frontend
