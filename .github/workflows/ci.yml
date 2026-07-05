@@ -31,7 +31,7 @@ jobs:
       - name: Check generated proto code
         run: |
           ./scripts/gen_proto.sh
-          git diff --exit-code api/gen
+          git diff --exit-code -I'^//.*protoc[[:space:]].*v[0-9]' api/gen
 
       - name: Go test
         run: |
