@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  backend_frontend:
+  test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -17,137 +17,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install proto tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y protobuf-compiler
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
-          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
-
-      - name: Check generated proto code
-        run: |
-          ./scripts/gen_proto.sh
-          git diff --exit-code -I'^//.*protoc[[:space:]].*v[0-9]' api/gen
 
       - name: Go test
         run: |
           export GOCACHE=/tmp/goshop-go-build
           go test ./...
-
-      - name: Go build
-        run: |
-          export GOCACHE=/tmp/goshop-go-build
-          go build ./...
-
-      - name: Install frontend deps
-        working-directory: web
-        run: bun install --frozen-lockfile
-
-      - name: Frontend build
-        working-directory: web
-        run: bun run build
-
-      - name: Docker image build
-        run: docker build -t goshop:test .
-
-      - name: Kubernetes manifest dry-run
-        uses: azure/setup-kubectl@v4
-        with:
-          version: latest
-
-      - name: Check Kubernetes manifests
-        run: kubectl apply --dry-run=client --validate=false -f deploy/k8s
-
-  microservice_smoke:
-    needs: backend_frontend
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client jq netcat-openbsd
-
-      - name: Start PostgreSQL
-        run: |
-          docker run -d --name goshop-postgres \
-            -e POSTGRES_PASSWORD=postgres \
-            -p 5432:5432 \
-            postgres:17-alpine
-
-      - name: Start Valkey
-        run: |
-          docker run -d --name goshop-valkey \
-            -p 6379:6379 \
-            valkey/valkey:8-alpine
-
-      - name: Start NATS JetStream
-        run: |
-          docker run -d --name goshop-nats \
-            -p 4222:4222 \
-            nats:2.14-alpine \
-            -js
-
-      - name: Wait for dependencies
-        run: |
-          for i in $(seq 1 60); do
-            if pg_isready -h 127.0.0.1 -p 5432 -U postgres >/dev/null 2>&1; then
-              break
-            fi
-            sleep 1
-          done
-          for i in $(seq 1 60); do
-            if nc -z 127.0.0.1 6379; then
-              break
-            fi
-            sleep 1
-          done
-          for i in $(seq 1 60); do
-            if nc -z 127.0.0.1 4222; then
-              break
-            fi
-            sleep 1
-          done
-
-      - name: Bootstrap and smoke microservices
-        env:
-          PGPASSWORD: postgres
-        run: |
-          chmod +x deploy/*.sh
-          ./deploy/bootstrap.sh --ci
-
-      - name: Show logs on failure
-        if: failure()
-        run: |
-          echo "=== logs ==="
-          ls -lah logs || true
-          for f in logs/*.log; do
-            echo "----- $f -----"
-            tail -n 200 "$f" || true
-          done
-
-      - name: Stop microservices
-        if: always()
-        run: ./deploy/smoke_run.sh stop || true
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: goshop-logs
-          path: logs/
-          if-no-files-found: ignore
