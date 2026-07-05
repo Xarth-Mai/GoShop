@@ -2,7 +2,9 @@
 
 > Go + Gin + Vue 3 实现的电商交易系统：从商品浏览、购物车、下单、支付、退款到后台运营，完整覆盖 C 端购物链路和 B 端管理链路。
 
-[在线演示](https://shop.lzzz.ink) · [接口文档](docs/swagger.yaml) · [微服务说明](docs/microservices.md) · [部署说明](docs/deployment.md)
+🚀 **[在线演示: https://shop.lzzz.ink](https://shop.lzzz.ink)**
+
+[接口文档](docs/swagger.yaml) · [微服务说明](docs/microservices.md) · [部署说明](docs/deployment.md)
 
 ![Go](https://img.shields.io/badge/Go-1.26.4-00ADD8?logo=go&logoColor=white)
 ![Gin](https://img.shields.io/badge/Gin-HTTP-008ECF)
