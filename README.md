@@ -4,6 +4,8 @@
 
 🚀 **[在线演示: https://shop.lzzz.ink](https://shop.lzzz.ink)**
 
+测试账号：`test_user` / `123456`
+
 [接口文档](docs/swagger.yaml) · [微服务说明](docs/microservices.md) · [部署说明](docs/deployment.md)
 
 ![Go](https://img.shields.io/badge/Go-1.26.4-00ADD8?logo=go&logoColor=white)
