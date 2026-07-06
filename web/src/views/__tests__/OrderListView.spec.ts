@@ -2,7 +2,6 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OrderListView from '../OrderListView.vue'
 import { signedFetch } from '../../api/request'
-import { createPinia, setActivePinia } from 'pinia'
 
 // Mock vue-router
 const mockPush = vi.fn()
@@ -29,7 +28,6 @@ describe('OrderListView.vue', () => {
       removeItem: vi.fn(),
       clear: vi.fn(),
     })
-    setActivePinia(createPinia())
     // 默认登出，为普通用户状态
     useAuthStore().logout()
   })

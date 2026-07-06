@@ -7,7 +7,6 @@ import Badge from '../components/ui/Badge.vue'
 import { signedFetch } from '../api/request'
 import { useToastStore } from '../stores/toast'
 import Modal from '../components/ui/Modal.vue'
-import FormModal from '../components/ui/FormModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -429,7 +428,7 @@ onUnmounted(() => {
         </Card>
       </aside>
     </div>
-    <FormModal
+    <Modal
       v-if="showReviewDialog"
       :title="isViewingReview ? '查看商品评价' : '发表商品评价'"
       @close="showReviewDialog = false"
@@ -458,9 +457,9 @@ onUnmounted(() => {
           <Button v-if="!isViewingReview" @click="submitReview" :disabled="isSubmittingReview">{{ isSubmittingReview ? '提交中...' : '提交评价' }}</Button>
         </div>
       </div>
-    </FormModal>
+    </Modal>
 
-    <FormModal
+    <Modal
       v-if="showRefundDialog"
       title="申请退款售后"
       @close="showRefundDialog = false"
@@ -484,7 +483,7 @@ onUnmounted(() => {
           <Button @click="submitRefund" :disabled="isSubmittingRefund">{{ isSubmittingRefund ? '提交中...' : '提交退款申请' }}</Button>
         </div>
       </div>
-    </FormModal>
+    </Modal>
 
     <!-- Confirm Receive Modal -->
     <Modal

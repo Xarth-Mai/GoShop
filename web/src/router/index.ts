@@ -72,7 +72,7 @@ const routes = [
     redirect: '/admin/dashboard'
   },
   {
-    path: '/admin/:section(dashboard|products|orders|refunds|engine|users|reviews|finance|settings)',
+    path: '/admin/:section(dashboard|products|orders|refunds|engine|users|reviews|finance)',
     name: 'Admin',
     component: AdminView,
     meta: { requiresAuth: true, requiresAdmin: true }

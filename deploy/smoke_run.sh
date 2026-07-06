@@ -13,6 +13,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PID_FILE="${PROJECT_ROOT}/bin/.pids"
 LOG_DIR="${PROJECT_ROOT}/logs"
 CONFIG_FILE="${PROJECT_ROOT}/config.yaml"
+CADDY_CONFIG="${PROJECT_ROOT}/deploy/Caddyfile.microservices"
 SMOKE_STARTUP_TIMEOUT="${SMOKE_STARTUP_TIMEOUT:-30}"
 
 SERVICES=()
@@ -94,9 +95,9 @@ start_services() {
     if [ -n "${CADDY_BIN}" ]; then
         echo "🚀 启动 Caddy 网关 (端口: 8080) -> 日志: logs/caddy.log"
         if command -v setsid >/dev/null 2>&1; then
-            setsid "${CADDY_BIN}" run --config "${PROJECT_ROOT}/Caddyfile" > "${LOG_DIR}/caddy.log" 2>&1 &
+            setsid env GOSHOP_WEB_ROOT="${PROJECT_ROOT}/web/dist" "${CADDY_BIN}" run --config "${CADDY_CONFIG}" > "${LOG_DIR}/caddy.log" 2>&1 &
         else
-            nohup "${CADDY_BIN}" run --config "${PROJECT_ROOT}/Caddyfile" > "${LOG_DIR}/caddy.log" 2>&1 &
+            GOSHOP_WEB_ROOT="${PROJECT_ROOT}/web/dist" nohup "${CADDY_BIN}" run --config "${CADDY_CONFIG}" > "${LOG_DIR}/caddy.log" 2>&1 &
         fi
         PID=$!
         echo "caddy:${PID}" >> "${PID_FILE}"

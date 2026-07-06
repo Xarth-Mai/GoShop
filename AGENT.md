@@ -16,7 +16,7 @@ GoShop 是一个 Go + Gin 的电商后端项目，当前按多进程微服务形
 - `internal/`：领域服务实现，优先在这里放业务逻辑。
 - `handlers/`：Gin 路由、HTTP handler、服务注册和订阅入口。
 - `models/`：GORM 模型、种子数据及模型相关测试。
-- `core/`：数据库、缓存、NATS、鉴权、中间件、内部服务调用等基础能力。
+- `core/`：数据库、缓存、NATS、鉴权、中间件、指标等基础能力。
 - `config/`：配置加载逻辑。
 - `docs/`：Swagger 产物、微服务文档和测试交接提示。
 - `deploy/`：Caddy 配置、构建和冒烟脚本。
@@ -77,11 +77,11 @@ GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init
 
 - 优先保持现有架构：不要把微服务形态改成另一套框架，也不要绕过 `internal/` 中已有领域服务。
 - HTTP handler 应尽量薄，业务规则放在对应 `internal/<domain>` 服务中。
-- 涉及跨服务调用时，检查 `core.CallInternalService` 和 `handlers/internal_handlers.go`，保留本地 fallback 和幂等语义。
+- 涉及跨服务调用时，检查 `api/proto/*.proto` 和 `internal/serviceclient`，保持 gRPC 合约和幂等语义。
 - 涉及订单、支付、售后、库存时，同时考虑数据库事务、Valkey 库存、Outbox/Inbox 和 NATS JetStream 的一致性。
 - 涉及路由、中间件或停机时，同时检查微服务入口 `internal/app/runtime.go`、`handlers/register.go`、`handlers/service_routes.go` 和 `deploy/Caddyfile.microservices`。
 - 修改公开 API 时，同步检查 Swagger、`README.md`、`docs/microservices.md` 和 Caddy 路由。
-- 不要把 `/api/internal/*` 作为公开 API 暴露到 Swagger。
+- Swagger 只记录公开 HTTP API，内部 gRPC 合约不写入 Swagger。
 - 不要提交本地敏感配置；`config.yaml` 是本地运行配置，示例配置应写入 `config.example.yaml`。
 - 不要随意删除 `web/dist`，Caddy 网关依赖它托管前端静态资源。
 
@@ -106,7 +106,7 @@ bun run build
 ./deploy/build.sh
 ```
 
-新增或修改公开路由后，还要重新生成 Swagger，并确认 `docs/swagger.yaml` 不包含 `/api/internal/*`。
+新增或修改公开路由后，还要重新生成 Swagger，并确认 `docs/swagger.yaml` 只包含公开 HTTP API。
 
 ```bash
 GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm -f docs/docs.go docs/swagger.json

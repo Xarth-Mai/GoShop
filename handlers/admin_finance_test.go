@@ -16,7 +16,6 @@ import (
 
 func TestAdminGetReconciliationRecords(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
 	db := testutil.SetupTestDB(t)
 
 	core.DB = db

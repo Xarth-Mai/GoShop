@@ -18,7 +18,6 @@ func TestReserveReleaseStockGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -44,23 +43,18 @@ func TestReserveReleaseStockGRPC(t *testing.T) {
 	assertInventory(t, db, 87, 0)
 }
 
-func TestReserveReleaseStockFallback(t *testing.T) {
+func TestReserveStockUnavailableDoesNotFallback(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
 	t.Setenv("GOSHOP_INVENTORY_GRPC_ADDR", "127.0.0.1:1")
 
-	const orderID = "HTTP-FALLBACK-RESERVE-RELEASE-01"
+	const orderID = "GRPC-UNAVAILABLE-RESERVE-01"
 	if err := serviceclient.ReserveStock(db, orderID, 1, []serviceclient.ReserveStockItem{{SkuID: 1, Qty: 2}}); err != nil {
-		t.Fatalf("fallback reserve failed: %v", err)
+		assertInventory(t, db, 87, 0)
+		return
 	}
-	assertInventory(t, db, 85, 2)
-
-	if err := serviceclient.ReleaseStock(db, orderID); err != nil {
-		t.Fatalf("fallback release failed: %v", err)
-	}
-	assertInventory(t, db, 87, 0)
+	t.Fatal("expected unavailable gRPC error")
 }
 
 func assertInventory(t *testing.T, db *gorm.DB, available, reserved int) {

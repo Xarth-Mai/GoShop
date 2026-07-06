@@ -13,8 +13,6 @@ import (
 )
 
 func TestPaymentIdempotency(t *testing.T) {
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
-
 	db := testutil.SetupTestDB(t)
 	svc := payment.NewService(db)
 

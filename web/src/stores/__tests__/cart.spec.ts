@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../auth'
 import { useCartStore, type CartItem } from '../cart'
 import { signedFetch } from '../../api/request'
@@ -38,7 +37,8 @@ describe('cart store cloud merge', () => {
       clear: vi.fn()
     })
     localStorage.clear()
-    setActivePinia(createPinia())
+    useAuthStore().logout()
+    useCartStore().clearCart()
     useAuthStore().login('u', 'token')
   })
 

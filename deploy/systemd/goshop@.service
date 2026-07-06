@@ -1,5 +1,5 @@
 [Unit]
-Description=GoShop inventory service
+Description=GoShop %i service
 After=network-online.target
 Wants=network-online.target
 
@@ -7,10 +7,9 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/opt/goshop
 Environment=GOSHOP_CONFIG=/opt/goshop/config.yaml
-ExecStart=/opt/goshop/bin/goshop-inventory-service
+ExecStart=/opt/goshop/bin/goshop-%i-service
 Restart=always
 RestartSec=5
-NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target

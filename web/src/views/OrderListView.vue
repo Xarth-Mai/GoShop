@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import Card from '../components/ui/Card.vue'
 import Button from '../components/ui/Button.vue'
 import Badge from '../components/ui/Badge.vue'
-import FormModal from '../components/ui/FormModal.vue'
 import { signedFetch } from '../api/request'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
@@ -403,7 +402,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Refund Reason Application Dialog -->
-    <FormModal v-if="showRefundDialog" title="申请退款售后" @close="showRefundDialog = false">
+    <Modal v-if="showRefundDialog" title="申请退款售后" @close="showRefundDialog = false">
       <div class="form-modal-body">
         <div class="form-input-unit full-width">
           <label>退款原因</label>
@@ -425,7 +424,7 @@ onUnmounted(() => {
           <Button @click="submitRefund" variant="primary">提交退款申请</Button>
         </div>
       </div>
-    </FormModal>
+    </Modal>
 
     <!-- Confirm Receive Modal -->
     <Modal

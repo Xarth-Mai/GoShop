@@ -2,10 +2,7 @@ package serviceclient_test
 
 import (
 	"context"
-	"encoding/json"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -40,7 +37,6 @@ func TestGetProductCartSummaryGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -86,27 +82,21 @@ func TestGetProductCartSummaryGRPC(t *testing.T) {
 	}
 }
 
-func TestGetProductCartSummaryFallback(t *testing.T) {
+func TestGetProductCartSummaryUnavailableDoesNotFallback(t *testing.T) {
 	db := testutil.SetupTestDB(t)
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
 	t.Setenv("GOSHOP_PRODUCT_GRPC_ADDR", "127.0.0.1:1")
 
-	summary, err := serviceclient.GetProductCartSummary(db, 1)
-	if err != nil {
-		t.Fatalf("fallback cart summary failed: %v", err)
-	}
-	if summary.SkuID != 1 || summary.SpuName == "" {
-		t.Fatalf("unexpected fallback summary: %+v", summary)
+	if _, err := serviceclient.GetProductCartSummary(db, 1); err == nil {
+		t.Fatal("expected unavailable gRPC error")
 	}
 }
 
-func TestGetSkuInventoryGRPCAndFallback(t *testing.T) {
+func TestGetSkuInventoryGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
 
 	t.Run("grpc", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 		startGeneratedService(t, "goshop-inventory-service", "GOSHOP_INVENTORY_GRPC_ADDR")
 
 		stock, err := serviceclient.GetSkuInventory(db, 1)
@@ -118,34 +108,8 @@ func TestGetSkuInventoryGRPCAndFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("fallback", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
-		t.Setenv("GOSHOP_INVENTORY_GRPC_ADDR", "127.0.0.1:1")
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/api/internal/inventory/skus/1" {
-				t.Fatalf("unexpected path: %s", r.URL.String())
-			}
-			_ = json.NewEncoder(w).Encode(map[string]int{"available": 33})
-		}))
-		defer server.Close()
-		t.Setenv("GOSHOP_INVENTORY_HTTP_ADDR", server.Listener.Addr().String())
-		stock, err := serviceclient.GetSkuInventory(db, 1)
-		if err != nil {
-			t.Fatalf("fallback sku inventory failed: %v", err)
-		}
-		if stock.Available != 33 {
-			t.Fatalf("available=%d, want 33", stock.Available)
-		}
-	})
-
 	t.Run("not found does not fallback", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 		startGeneratedService(t, "goshop-inventory-service", "GOSHOP_INVENTORY_GRPC_ADDR")
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatalf("HTTP fallback should not be called for gRPC NotFound")
-		}))
-		defer server.Close()
-		t.Setenv("GOSHOP_INVENTORY_HTTP_ADDR", server.Listener.Addr().String())
 
 		if _, err := serviceclient.GetSkuInventory(db, 999999); err == nil {
 			t.Fatal("expected gRPC NotFound error")
@@ -153,7 +117,7 @@ func TestGetSkuInventoryGRPCAndFallback(t *testing.T) {
 	})
 }
 
-func TestGetReviewEligibilityGRPCAndFallback(t *testing.T) {
+func TestGetReviewEligibilityGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
@@ -169,7 +133,6 @@ func TestGetReviewEligibilityGRPCAndFallback(t *testing.T) {
 	}
 
 	t.Run("grpc", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 		startGeneratedService(t, "goshop-order-service", "GOSHOP_ORDER_GRPC_ADDR")
 
 		eligible, err := serviceclient.GetReviewEligibility(db, order.ID, 1, 1)
@@ -180,29 +143,9 @@ func TestGetReviewEligibilityGRPCAndFallback(t *testing.T) {
 			t.Fatal("expected eligible")
 		}
 	})
-
-	t.Run("fallback", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
-		t.Setenv("GOSHOP_ORDER_GRPC_ADDR", "127.0.0.1:1")
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/api/internal/orders/"+order.ID+"/review-eligibility" {
-				t.Fatalf("unexpected path: %s", r.URL.String())
-			}
-			_ = json.NewEncoder(w).Encode(map[string]bool{"eligible": true})
-		}))
-		defer server.Close()
-		t.Setenv("GOSHOP_ORDER_HTTP_ADDR", server.Listener.Addr().String())
-		eligible, err := serviceclient.GetReviewEligibility(db, order.ID, 1, 1)
-		if err != nil {
-			t.Fatalf("fallback review eligibility failed: %v", err)
-		}
-		if !eligible {
-			t.Fatal("expected eligible")
-		}
-	})
 }
 
-func TestListReviewsByOrderGRPCAndFallback(t *testing.T) {
+func TestListReviewsByOrderGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
@@ -215,7 +158,6 @@ func TestListReviewsByOrderGRPCAndFallback(t *testing.T) {
 	}
 
 	t.Run("grpc filters user", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 		startGeneratedService(t, "goshop-product-service", "GOSHOP_PRODUCT_GRPC_ADDR")
 
 		got, err := serviceclient.ListReviewsByOrder(db, "ORDER-WITH-REVIEWS", 1)
@@ -226,29 +168,9 @@ func TestListReviewsByOrderGRPCAndFallback(t *testing.T) {
 			t.Fatalf("unexpected reviews: %+v", got)
 		}
 	})
-
-	t.Run("fallback filters user", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
-		t.Setenv("GOSHOP_PRODUCT_GRPC_ADDR", "127.0.0.1:1")
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/api/internal/reviews/by-order/ORDER-WITH-REVIEWS" {
-				t.Fatalf("unexpected path: %s", r.URL.String())
-			}
-			_ = json.NewEncoder(w).Encode([]models.ProductReview{reviews[0]})
-		}))
-		defer server.Close()
-		t.Setenv("GOSHOP_PRODUCT_HTTP_ADDR", server.Listener.Addr().String())
-		got, err := serviceclient.ListReviewsByOrder(db, "ORDER-WITH-REVIEWS", 1)
-		if err != nil {
-			t.Fatalf("fallback list reviews failed: %v", err)
-		}
-		if len(got) != 1 || got[0].UserID != 1 {
-			t.Fatalf("unexpected reviews: %+v", got)
-		}
-	})
 }
 
-func TestAfterSaleReportingGRPCAndFallback(t *testing.T) {
+func TestAfterSaleReportingGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
@@ -278,7 +200,6 @@ func TestAfterSaleReportingGRPCAndFallback(t *testing.T) {
 	}
 
 	t.Run("grpc", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 		startGeneratedService(t, "goshop-aftersale-service", "GOSHOP_AFTERSALE_GRPC_ADDR")
 
 		count, err := serviceclient.GetPendingAfterSaleCount(db)
@@ -296,44 +217,12 @@ func TestAfterSaleReportingGRPCAndFallback(t *testing.T) {
 			t.Fatalf("missing refund %s in %+v", refund.ID, refunds)
 		}
 	})
-
-	t.Run("fallback", func(t *testing.T) {
-		t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
-		t.Setenv("GOSHOP_AFTERSALE_GRPC_ADDR", "127.0.0.1:1")
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/internal/aftersales/pending-count":
-				_ = json.NewEncoder(w).Encode(map[string]int64{"count": 1})
-			case "/api/internal/aftersales/all-refunds":
-				_ = json.NewEncoder(w).Encode([]models.RefundOrder{refund})
-			default:
-				t.Fatalf("unexpected path: %s", r.URL.String())
-			}
-		}))
-		defer server.Close()
-		t.Setenv("GOSHOP_AFTERSALE_HTTP_ADDR", server.Listener.Addr().String())
-		count, err := serviceclient.GetPendingAfterSaleCount(db)
-		if err != nil {
-			t.Fatalf("fallback pending count failed: %v", err)
-		}
-		if count < 1 {
-			t.Fatalf("count=%d, want >= 1", count)
-		}
-		refunds, err := serviceclient.ListAllRefunds(db)
-		if err != nil {
-			t.Fatalf("fallback all refunds failed: %v", err)
-		}
-		if !hasRefund(refunds, refund.ID) {
-			t.Fatalf("missing refund %s in %+v", refund.ID, refunds)
-		}
-	})
 }
 
 func TestListCouponCandidatesGRPC(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -363,20 +252,14 @@ func TestListCouponCandidatesGRPC(t *testing.T) {
 	}
 }
 
-func TestListCouponCandidatesFallback(t *testing.T) {
+func TestListCouponCandidatesUnavailableDoesNotFallback(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "0")
 	t.Setenv("GOSHOP_PROMOTION_GRPC_ADDR", "127.0.0.1:1")
 
-	candidates, err := serviceclient.ListCouponCandidates(db, 1, 0, 39900)
-	if err != nil {
-		t.Fatalf("fallback coupon candidates failed: %v", err)
-	}
-	coupon1, ok := findCouponCandidate(candidates, 1)
-	if !ok || !coupon1.Available || coupon1.DiscountAmount != 1000 {
-		t.Fatalf("unexpected fallback coupon 1: %+v ok=%v", coupon1, ok)
+	if _, err := serviceclient.ListCouponCandidates(db, 1, 0, 39900); err == nil {
+		t.Fatal("expected unavailable gRPC error")
 	}
 }
 

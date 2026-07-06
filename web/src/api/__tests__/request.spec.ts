@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
 import { signedFetch } from '../request'
+import { useAuthStore } from '../../stores/auth'
 
 vi.mock('../../router', () => ({
   default: { push: vi.fn() }
@@ -28,7 +28,7 @@ describe('signedFetch timeout', () => {
       }
     })
     localStorage.clear()
-    setActivePinia(createPinia())
+    useAuthStore().logout()
   })
 
   it('retries timed out GET requests once', async () => {

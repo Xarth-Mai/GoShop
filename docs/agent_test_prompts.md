@@ -35,17 +35,17 @@ Deliverable:
 - Test files and a short report explaining how to run them.
 - If browser automation needs seed data or service startup changes, document the minimal setup rather than embedding sleeps or brittle assumptions.
 
-## Prompt 3: Contract And Failure-Mode Tests
+## Prompt 3: gRPC Contract And Failure-Mode Tests
 
-You are working in `/home/lzzz/MyProjects/GoShop`. Expand Go tests around the internal HTTP-RPC contracts and failure behavior. Do not remove local fallback support in `core.CallInternalService`.
+You are working in `/home/lzzz/MyProjects/GoShop`. Expand Go tests around internal gRPC contracts and failure behavior. Keep service APIs stable unless a real bug is found.
 
 Coverage targets:
 
-1. User address snapshot fallback and missing address behavior.
-2. Cart clear-items fallback idempotency.
-3. Order payment-source, refund-source, seckill-create, cancel-pending, expired-pending fallback behavior.
+1. User address snapshot and missing address behavior.
+2. Cart clear-items idempotency.
+3. Order payment-source, refund-source, seckill-create, cancel-pending, expired-pending behavior.
 4. Payment service should create/settle payment rows without requiring local `orders` table.
-5. AfterSale service should apply/approve/reject without requiring local `orders` or `inventory` tables, using internal RPC fallback in shared test DB.
+5. AfterSale service should apply/approve/reject without requiring local `orders` or `inventory` tables.
 6. Inventory reservation/restock should reject negative transitions and preserve non-negative available/reserved/sold.
 
 Deliverable:
@@ -60,7 +60,7 @@ You are working in `/home/lzzz/MyProjects/GoShop`. Validate that public API docs
 Tasks:
 
 1. Regenerate Swagger with `GOCACHE=/tmp/goshop-go-build go run github.com/swaggo/swag/cmd/swag@v1.8.12 init -g cmd/goshop-order-service/main.go -o docs && rm docs/docs.go docs/swagger.json`.
-2. Confirm `docs/swagger.yaml` contains all public routes and no `/api/internal/*` routes.
+2. Confirm `docs/swagger.yaml` contains only public routes.
 3. Compare `docs/microservices.md`, `README.md`, and `deploy/Caddyfile.microservices` for route drift.
 4. Check that docs do not refer to Redis Stream as the current event bus; current event bus is NATS JetStream.
 
@@ -68,22 +68,21 @@ Deliverable:
 
 - A short doc QA report and patches for confirmed drift only.
 
-## Prompt 5: gRPC And Kubernetes Verification
+## Prompt 5: gRPC And Container Verification
 
-You are working in `/home/lzzz/MyProjects/GoShop`. Verify the gRPC + K8s baseline without changing business behavior.
+You are working in `/home/lzzz/MyProjects/GoShop`. Verify gRPC and the container build without changing business behavior. Do not run K8s real or dry-run validation in this environment.
 
 Tasks:
 
 1. Run `GOCACHE=/tmp/goshop-go-build go test ./...`, `GOCACHE=/tmp/goshop-go-build go build ./...`, `cd web && bun run build`, and `./deploy/build.sh`.
 2. If Docker is available, run `docker build -t goshop:test .`.
-3. If kubectl is available, run `kubectl apply --dry-run=client -f deploy/k8s`.
-4. In a real K8s environment, apply `deploy/k8s` to an empty namespace, port-forward `svc/goshop-gateway`, and check `/gateway-health`, service `/ready`, and `/metrics`.
-5. Verify gRPC health for at least user/product/order/inventory services.
+3. Skip `deploy/k8s` validation here; this machine has no K8s target.
+4. Verify gRPC health for at least user/product/order/inventory services when local services are running.
 
 Deliverable:
 
 - A concise verification report with exact commands, outputs, and environment gaps.
-- Do not mark K8s complete from YAML parsing alone.
+- Report K8s as skipped, not complete.
 
 ## Prompt 6: Request ID Trace QA
 
@@ -93,7 +92,7 @@ Tasks:
 
 1. Confirm inbound HTTP accepts `X-Request-Id` or generates one when absent.
 2. Confirm serviceclient gRPC calls reuse the same request id instead of creating unrelated ids.
-3. Confirm internal HTTP fallback forwards the same request id.
+3. Confirm serviceclient gRPC metadata forwards the same request id.
 4. Confirm outbox/NATS event payload or headers include the same request id where events are emitted from request handling.
 5. Run focused Go tests plus `GOCACHE=/tmp/goshop-go-build go test ./...`.
 

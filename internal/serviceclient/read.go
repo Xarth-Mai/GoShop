@@ -3,7 +3,6 @@ package serviceclient
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -21,11 +20,9 @@ import (
 	"GoShop/models"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
@@ -109,8 +106,7 @@ type CouponCandidate struct {
 
 func GetAddressSnapshot(db *gorm.DB, userID, addressID uint) (AddressSnapshot, error) {
 	var out AddressSnapshot
-	path := fmt.Sprintf("/api/internal/addresses/%d/snapshot?userId=%d", addressID, userID)
-	err := read("user", db, 8101, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("user", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := userpb.NewAddressServiceClient(conn).GetAddressSnapshot(ctx, &userpb.GetAddressSnapshotRequest{AddressId: uint64(addressID), UserId: uint64(userID)})
 		if err != nil {
 			return err
@@ -133,8 +129,7 @@ func GetAddressSnapshot(db *gorm.DB, userID, addressID uint) (AddressSnapshot, e
 
 func GetProductSku(db *gorm.DB, skuID uint) (models.Sku, error) {
 	var out models.Sku
-	path := fmt.Sprintf("/api/internal/products/%d", skuID)
-	err := read("product", db, 8102, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("product", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := productpb.NewProductInternalServiceClient(conn).GetSku(ctx, &productpb.GetSkuRequest{SkuId: uint64(skuID)})
 		if err != nil {
 			return err
@@ -147,8 +142,7 @@ func GetProductSku(db *gorm.DB, skuID uint) (models.Sku, error) {
 
 func GetProductCartSummary(db *gorm.DB, skuID uint) (ProductCartSummary, error) {
 	var out ProductCartSummary
-	path := fmt.Sprintf("/api/internal/products/%d/cart-summary", skuID)
-	err := read("product", db, 8102, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("product", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := productpb.NewProductInternalServiceClient(conn).GetCartSummary(ctx, &productpb.GetCartSummaryRequest{SkuId: uint64(skuID)})
 		if err != nil {
 			return err
@@ -169,8 +163,7 @@ func GetProductCartSummary(db *gorm.DB, skuID uint) (ProductCartSummary, error) 
 
 func ListReviewsByOrder(db *gorm.DB, orderID string, userID uint) ([]models.ProductReview, error) {
 	var out []models.ProductReview
-	path := fmt.Sprintf("/api/internal/reviews/by-order/%s?userId=%d", orderID, userID)
-	err := read("product", db, 8102, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("product", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := productpb.NewProductInternalServiceClient(conn).ListReviewsByOrder(ctx, &productpb.ListReviewsByOrderRequest{OrderId: orderID, UserId: uint64(userID)})
 		if err != nil {
 			return err
@@ -186,8 +179,7 @@ func ListReviewsByOrder(db *gorm.DB, orderID string, userID uint) ([]models.Prod
 
 func GetOrderPaymentSource(db *gorm.DB, userID uint, orderID string) (OrderPaymentSource, error) {
 	var out OrderPaymentSource
-	path := fmt.Sprintf("/api/internal/orders/%s/payment-source?userId=%d", orderID, userID)
-	err := read("order", db, 8105, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("order", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := orderpb.NewOrderInternalServiceClient(conn).GetPaymentSource(ctx, &orderpb.GetPaymentSourceRequest{OrderId: orderID, UserId: uint64(userID)})
 		if err != nil {
 			return err
@@ -208,8 +200,7 @@ func GetOrderPaymentSource(db *gorm.DB, userID uint, orderID string) (OrderPayme
 
 func GetOrderRefundSource(db *gorm.DB, userID uint, orderID string) (OrderRefundSource, error) {
 	var out OrderRefundSource
-	path := fmt.Sprintf("/api/internal/orders/%s/refund-source?userId=%d", orderID, userID)
-	err := read("order", db, 8105, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("order", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := orderpb.NewOrderInternalServiceClient(conn).GetRefundSource(ctx, &orderpb.GetRefundSourceRequest{OrderId: orderID, UserId: uint64(userID)})
 		if err != nil {
 			return err
@@ -243,8 +234,7 @@ func GetReviewEligibility(db *gorm.DB, orderID string, userID, skuID uint) (bool
 	var out struct {
 		Eligible bool `json:"eligible"`
 	}
-	path := fmt.Sprintf("/api/internal/orders/%s/review-eligibility?userId=%d&skuId=%d", orderID, userID, skuID)
-	err := read("order", db, 8105, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("order", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := orderpb.NewOrderInternalServiceClient(conn).GetReviewEligibility(ctx, &orderpb.GetReviewEligibilityRequest{
 			OrderId: orderID,
 			UserId:  uint64(userID),
@@ -261,8 +251,7 @@ func GetReviewEligibility(db *gorm.DB, orderID string, userID, skuID uint) (bool
 
 func GetPaymentByOrder(db *gorm.DB, orderID string) (models.PaymentOrder, error) {
 	var out models.PaymentOrder
-	path := fmt.Sprintf("/api/internal/payments/by-order/%s", orderID)
-	err := read("payment", db, 8106, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("payment", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := paymentpb.NewPaymentInternalServiceClient(conn).GetPaymentByOrder(ctx, &paymentpb.GetPaymentByOrderRequest{OrderId: orderID})
 		if err != nil {
 			return err
@@ -277,7 +266,7 @@ func GetPendingAfterSaleCount(db *gorm.DB) (int64, error) {
 	var out struct {
 		Count int64 `json:"count"`
 	}
-	err := read("aftersale", db, 8107, http.MethodGet, "/api/internal/aftersales/pending-count", nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("aftersale", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := aftersalepb.NewAfterSaleInternalServiceClient(conn).GetPendingAfterSaleCount(ctx, &aftersalepb.GetPendingAfterSaleCountRequest{})
 		if err != nil {
 			return err
@@ -290,7 +279,7 @@ func GetPendingAfterSaleCount(db *gorm.DB) (int64, error) {
 
 func ListAllRefunds(db *gorm.DB) ([]models.RefundOrder, error) {
 	var out []models.RefundOrder
-	err := read("aftersale", db, 8107, http.MethodGet, "/api/internal/aftersales/all-refunds", nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("aftersale", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := aftersalepb.NewAfterSaleInternalServiceClient(conn).ListAllRefunds(ctx, &aftersalepb.ListAllRefundsRequest{})
 		if err != nil {
 			return err
@@ -306,8 +295,7 @@ func ListAllRefunds(db *gorm.DB) ([]models.RefundOrder, error) {
 
 func GetAfterSalesByOrder(db *gorm.DB, orderID string) (AfterSalesByOrder, error) {
 	var out AfterSalesByOrder
-	path := fmt.Sprintf("/api/internal/aftersales/by-order/%s", orderID)
-	err := read("aftersale", db, 8107, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("aftersale", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := aftersalepb.NewAfterSaleInternalServiceClient(conn).GetAfterSalesByOrder(ctx, &aftersalepb.GetAfterSalesByOrderRequest{OrderId: orderID})
 		if err != nil {
 			return err
@@ -327,8 +315,7 @@ func GetAfterSalesByOrder(db *gorm.DB, orderID string) (AfterSalesByOrder, error
 
 func GetSkuInventory(db *gorm.DB, skuID uint) (SkuInventory, error) {
 	var out SkuInventory
-	path := fmt.Sprintf("/api/internal/inventory/skus/%d", skuID)
-	err := read("inventory", db, 8103, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("inventory", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := inventorypb.NewInventoryInternalServiceClient(conn).GetSkuInventory(ctx, &inventorypb.GetSkuInventoryRequest{SkuId: uint64(skuID)})
 		if err != nil {
 			return err
@@ -341,11 +328,7 @@ func GetSkuInventory(db *gorm.DB, skuID uint) (SkuInventory, error) {
 
 func ListCouponCandidates(db *gorm.DB, userID, selectedUserCouponID uint, subtotal int) ([]CouponCandidate, error) {
 	var out []CouponCandidate
-	err := read("promotion", db, 8104, http.MethodPost, "/api/internal/promotion/candidates", map[string]interface{}{
-		"userId":               userID,
-		"selectedUserCouponId": selectedUserCouponID,
-		"subtotal":             subtotal,
-	}, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("promotion", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := promotionpb.NewPromotionInternalServiceClient(conn).ListCouponCandidates(ctx, &promotionpb.ListCouponCandidatesRequest{
 			UserId:               uint64(userID),
 			SelectedUserCouponId: uint64(selectedUserCouponID),
@@ -370,8 +353,7 @@ func ListCouponCandidates(db *gorm.DB, userID, selectedUserCouponID uint, subtot
 
 func ListInventoryReservations(db *gorm.DB, orderID string) ([]models.InventoryReservation, error) {
 	var out []models.InventoryReservation
-	path := fmt.Sprintf("/api/internal/inventory/reservations/%s", orderID)
-	err := read("inventory", db, 8103, http.MethodGet, path, nil, &out, func(ctx context.Context, conn *grpc.ClientConn) error {
+	err := read("inventory", db, func(ctx context.Context, conn *grpc.ClientConn) error {
 		resp, err := inventorypb.NewInventoryInternalServiceClient(conn).ListReservations(ctx, &inventorypb.ListReservationsRequest{OrderId: orderID})
 		if err != nil {
 			return err
@@ -385,26 +367,8 @@ func ListInventoryReservations(db *gorm.DB, orderID string) ([]models.InventoryR
 	return out, err
 }
 
-func read(service string, db *gorm.DB, httpPort int, method, path string, body, dest interface{}, call func(context.Context, *grpc.ClientConn) error) error {
-	if os.Getenv("GOSHOP_FORCE_INTERNAL_FALLBACK") != "1" {
-		err := callGRPC(service, db, call)
-		if err == nil {
-			return nil
-		}
-		if !readFallbackAllowed(err) {
-			return err
-		}
-	}
-	return core.CallInternalService(db, httpPort, method, path, body, dest)
-}
-
-func readFallbackAllowed(err error) bool {
-	switch status.Code(err) {
-	case codes.Unavailable, codes.DeadlineExceeded, codes.Unimplemented:
-		return true
-	default:
-		return false
-	}
+func read(service string, db *gorm.DB, call func(context.Context, *grpc.ClientConn) error) error {
+	return callGRPC(service, db, call)
 }
 
 func callGRPC(service string, db *gorm.DB, call func(context.Context, *grpc.ClientConn) error) error {

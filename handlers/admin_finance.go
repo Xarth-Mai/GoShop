@@ -99,42 +99,29 @@ func AdminGetReconciliationRecords(c *gin.Context) {
 	}
 
 	// 2. 跨微服务调取退款单
-	var refunds []models.RefundOrder
-	// Note: internal aftersales API usually returns all refunds. We will filter them in-memory or database fallback
 	refunds, aftersalesErr := serviceclient.ListAllRefunds(core.DB)
 	if aftersalesErr != nil {
-		// Fallback to local DB query
-		refQuery := db.Model(&models.RefundOrder{})
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询退款单失败: " + aftersalesErr.Error()})
+		return
+	}
+	var filteredRefunds []models.RefundOrder
+	for _, r := range refunds {
 		if startDateStr != "" {
-			refQuery = refQuery.Where("created_at >= ?", startDate)
+			if r.CreatedAt.Before(startDate) {
+				continue
+			}
 		}
 		if endDateStr != "" {
-			refQuery = refQuery.Where("created_at < ?", endDate)
-		}
-		if orderIDFilter != "" {
-			refQuery = refQuery.Where("order_id LIKE ?", "%"+orderIDFilter+"%")
-		}
-		if err := refQuery.Find(&refunds).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "查询本地退款单失败: " + err.Error()})
-			return
-		}
-	} else {
-		// If microservice call succeeded, filter refunds list in-memory based on criteria
-		var filteredRefunds []models.RefundOrder
-		for _, r := range refunds {
-			if startDateStr != "" && r.CreatedAt.Before(startDate) {
+			if !r.CreatedAt.Before(endDate) {
 				continue
 			}
-			if endDateStr != "" && !r.CreatedAt.Before(endDate) {
-				continue
-			}
-			if orderIDFilter != "" && !strings.Contains(strings.ToLower(r.OrderID), strings.ToLower(orderIDFilter)) {
-				continue
-			}
-			filteredRefunds = append(filteredRefunds, r)
 		}
-		refunds = filteredRefunds
+		if orderIDFilter != "" && !strings.Contains(strings.ToLower(r.OrderID), strings.ToLower(orderIDFilter)) {
+			continue
+		}
+		filteredRefunds = append(filteredRefunds, r)
 	}
+	refunds = filteredRefunds
 
 	// 3. 合并与统计 (只统计符合筛选条件的数据)
 	var records []ReconRecord

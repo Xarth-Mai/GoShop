@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, getCurrentInstance, ref, useSlots } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -7,105 +7,136 @@ const props = withDefaults(
     confirmText?: string
     cancelText?: string
     danger?: boolean
+    loading?: boolean
+    closable?: boolean
+    actions?: boolean
   }>(),
   {
-    title: '确认操作',
-    confirmText: '确认',
-    cancelText: '取消',
-    danger: false
+    danger: false,
+    loading: false,
+    closable: true
   }
 )
 
 const emit = defineEmits<{
   confirm: []
   cancel: []
+  close: []
 }>()
 
+const slots = useSlots()
+const vnodeProps = getCurrentInstance()?.vnode.props as Record<string, unknown> | null
 const confirming = ref(false)
+const busy = computed(() => props.loading || confirming.value)
+const showActions = computed(() =>
+  props.actions ?? Boolean(slots.actions || props.confirmText !== undefined || props.cancelText !== undefined || vnodeProps?.onConfirm || vnodeProps?.onCancel)
+)
+const titleText = computed(() => props.title || '确认操作')
+const confirmLabel = computed(() => props.confirmText || '确认')
+const cancelLabel = computed(() => props.cancelText || '取消')
 
 const handleConfirm = async () => {
+  if (busy.value) return
   confirming.value = true
   emit('confirm')
 }
 
-const handleCancel = () => {
-  if (confirming.value) return
+const handleClose = () => {
+  if (busy.value) return
   emit('cancel')
+  emit('close')
 }
 
 defineExpose({ resetConfirming: () => { confirming.value = false } })
 </script>
 
 <template>
-  <Teleport to="body">
-    <div class="modal-overlay" @click.self="handleCancel">
-      <div class="modal-panel">
-        <h3 class="modal-title">{{ title }}</h3>
-        <div class="modal-body">
-          <slot></slot>
-        </div>
-        <div class="modal-actions">
-          <button class="modal-btn modal-btn-cancel" :disabled="confirming" @click="handleCancel">
-            {{ cancelText }}
+  <div class="modal-overlay" @click.self="handleClose">
+    <div class="modal-card" role="dialog" aria-modal="true" :aria-label="titleText">
+      <div class="modal-header">
+        <h3>{{ titleText }}</h3>
+        <button v-if="closable" class="modal-close" type="button" aria-label="关闭" @click="handleClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <slot></slot>
+      </div>
+      <div v-if="showActions" class="modal-actions">
+        <slot name="actions" :close="handleClose" :confirm="handleConfirm" :loading="busy">
+          <button class="modal-btn modal-btn-cancel" type="button" :disabled="busy" @click="handleClose">
+            {{ cancelLabel }}
           </button>
           <button
             :class="['modal-btn', danger ? 'modal-btn-danger' : 'modal-btn-confirm']"
-            :disabled="confirming"
+            type="button"
+            :disabled="busy"
             @click="handleConfirm"
           >
-            <svg v-if="confirming" class="spinner" viewBox="0 0 50 50">
+            <svg v-if="busy" class="spinner" viewBox="0 0 50 50">
               <circle class="path" cx="25" cy="25" r="20" fill="none" stroke-width="5"></circle>
             </svg>
-            <span v-else>{{ confirmText }}</span>
+            <span v-else>{{ confirmLabel }}</span>
           </button>
-        </div>
+        </slot>
       </div>
     </div>
-  </Teleport>
+  </div>
 </template>
 
 <style scoped>
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  z-index: 9999;
+  background-color: rgba(24, 23, 21, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: fadeIn 0.15s ease;
+  z-index: 9999;
+  padding: var(--spacing-md);
 }
 
-.modal-panel {
-  background: var(--colors-canvas);
+.modal-card {
+  background-color: var(--colors-canvas);
   border-radius: var(--rounded-lg);
-  padding: 24px;
-  min-width: 360px;
-  max-width: 480px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
-  animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid var(--colors-hairline);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+  width: min(90vw, 480px);
+  overflow: hidden;
 }
 
-.modal-title {
-  font-family: var(--font-sans);
+.modal-header {
+  padding: var(--spacing-md) var(--spacing-xl);
+  border-bottom: 1px solid var(--colors-hairline-soft);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-family: var(--font-serif);
   font-size: 18px;
-  font-weight: 600;
   color: var(--colors-ink);
-  margin: 0 0 12px;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--colors-muted);
+  cursor: pointer;
 }
 
 .modal-body {
-  font-family: var(--font-sans);
-  font-size: 14px;
-  color: var(--colors-body);
-  line-height: 1.6;
-  margin-bottom: 24px;
+  padding: var(--spacing-xl);
 }
 
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+  padding: 0 var(--spacing-xl) var(--spacing-xl);
 }
 
 .modal-btn {
@@ -164,14 +195,6 @@ defineExpose({ resetConfirming: () => { confirming.value = false } })
   animation: dash 1.5s ease-in-out infinite;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
 @keyframes rotate {
   100% { transform: rotate(360deg); }
 }

@@ -2,19 +2,20 @@ package payment
 
 import (
 	"context"
-	"encoding/json"
 	"net"
-	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"GoShop/api/gen/orderpb"
+	"GoShop/core"
 	"GoShop/internal/inventory"
 	"GoShop/internal/testutil"
 	"GoShop/models"
 
 	"github.com/glebarez/sqlite"
+	"google.golang.org/grpc"
 	"gorm.io/gorm"
 )
 
@@ -288,36 +289,8 @@ func TestPaymentService_IsolatedDB(t *testing.T) {
 		t.Fatal("orders table should not exist in payment isolated database")
 	}
 
-	// 2. 启动模拟的订单微服务 HTTP 服务监听 8105 端口，响应 payment-source RPC 请求
-	listener, err := net.Listen("tcp", "127.0.0.1:8105")
-	if err != nil {
-		if strings.Contains(err.Error(), "address already in use") {
-			t.Skipf("127.0.0.1:8105 is already in use: %v", err)
-		}
-		t.Fatalf("Failed to listen on 127.0.0.1:8105: %v", err)
-	}
-	defer listener.Close()
-
-	srv := &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == "GET" && strings.Contains(r.URL.Path, "/payment-source") {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusOK)
-				json.NewEncoder(w).Encode(map[string]interface{}{
-					"orderId":      "ORDER-ISO-1234",
-					"userId":       1,
-					"totalAmount":  99900,
-					"status":       10, // Pending Payment
-					"payStatus":    0,  // Unpaid
-					"userCouponId": 0,
-				})
-				return
-			}
-			w.WriteHeader(http.StatusNotFound)
-		}),
-	}
-	go srv.Serve(listener)
-	defer srv.Shutdown(context.Background())
+	// 2. 启动模拟的订单微服务 gRPC 服务，响应 payment-source 请求
+	startPaymentSourceOrderGRPC(t)
 
 	// 3. 执行支付逻辑
 	svc := NewService(dbIsolated)
@@ -365,6 +338,34 @@ func TestPaymentService_IsolatedDB(t *testing.T) {
 	}
 }
 
+type paymentSourceOrderServer struct {
+	orderpb.UnimplementedOrderInternalServiceServer
+}
+
+func (paymentSourceOrderServer) GetPaymentSource(_ context.Context, _ *orderpb.GetPaymentSourceRequest) (*orderpb.OrderPaymentSource, error) {
+	return &orderpb.OrderPaymentSource{
+		OrderId:      "ORDER-ISO-1234",
+		UserId:       1,
+		TotalAmount:  99900,
+		Status:       int32(models.OrderStatusPendingPayment),
+		PayStatus:    int32(models.PayStatusUnpaid),
+		UserCouponId: 0,
+	}, nil
+}
+
+func startPaymentSourceOrderGRPC(t *testing.T) {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("start order grpc listener: %v", err)
+	}
+	srv := grpc.NewServer(grpc.UnaryInterceptor(core.InternalUnaryServerInterceptor()))
+	orderpb.RegisterOrderInternalServiceServer(srv, paymentSourceOrderServer{})
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	t.Setenv("GOSHOP_ORDER_GRPC_ADDR", lis.Addr().String())
+}
+
 type dummyCustomProvider struct {
 	MockProvider
 	Calls int
@@ -381,7 +382,6 @@ func (p *dummyCustomProvider) CreatePayment(req PaymentCreateRequest) (PaymentCr
 
 func TestPaymentServiceCustomProvider(t *testing.T) {
 	db := testutil.SetupTestDB(t)
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
 	customProv := &dummyCustomProvider{}
 	svc := NewService(db, WithProvider(customProv))
 

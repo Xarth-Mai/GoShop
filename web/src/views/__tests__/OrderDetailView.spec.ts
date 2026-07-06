@@ -2,7 +2,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OrderDetailView from '../OrderDetailView.vue'
 import { signedFetch } from '../../api/request'
-import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '../../stores/auth'
 
 // Mock vue-router
 const mockPush = vi.fn()
@@ -29,7 +29,7 @@ describe('OrderDetailView.vue', () => {
       removeItem: vi.fn(),
       clear: vi.fn(),
     })
-    setActivePinia(createPinia())
+    useAuthStore().logout()
   })
 
   it('renders loading state initially', async () => {

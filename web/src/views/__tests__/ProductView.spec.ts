@@ -1,8 +1,9 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
 import ProductView from '../ProductView.vue'
 import { signedFetch } from '../../api/request'
+import { useAuthStore } from '../../stores/auth'
+import { useCartStore } from '../../stores/cart'
 
 const mockPush = vi.fn()
 vi.mock('vue-router', () => ({
@@ -26,7 +27,8 @@ describe('ProductView.vue', () => {
       clear: vi.fn(),
     })
     ;(window as any).productCache = {}
-    setActivePinia(createPinia())
+    useAuthStore().logout()
+    useCartStore().clearCart()
   })
 
   afterEach(() => {

@@ -8,7 +8,6 @@ import AdminOrders from './admin/AdminOrders.vue'
 import AdminReviews from './admin/AdminReviews.vue'
 import AdminFinance from './admin/AdminFinance.vue'
 import AdminUsers from './admin/AdminUsers.vue'
-import AdminSettings from './admin/AdminSettings.vue'
 import AdminEngine from './admin/AdminEngine.vue'
 import AdminRefunds from './admin/AdminRefunds.vue'
 
@@ -24,8 +23,7 @@ const navItems = [
   { path: '/admin/engine', label: '技术引擎', component: AdminEngine },
   { path: '/admin/reviews', label: '评价管理', component: AdminReviews },
   { path: '/admin/finance', label: '财务对账', component: AdminFinance },
-  { path: '/admin/users', label: '用户', component: AdminUsers },
-  { path: '/admin/settings', label: '设置', component: AdminSettings }
+  { path: '/admin/users', label: '用户', component: AdminUsers }
 ]
 
 const activeComponent = computed(() => {

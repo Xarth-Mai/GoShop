@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"strings"
 	"testing"
 
 	"GoShop/core"
@@ -11,9 +12,7 @@ import (
 )
 
 func SetupTestDB(t *testing.T) *gorm.DB {
-	t.Setenv("GOSHOP_FORCE_INTERNAL_FALLBACK", "1")
-
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file:"+sqliteName(t.Name())+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("Failed to connect database: %v", err)
 	}
@@ -59,8 +58,18 @@ func SetupTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("Failed to seed data: %v", err)
 	}
 
-	// 绑定单元测试临时数据库连接至 core.DB，实现微服务客户端本地 fallback 连通性
 	core.DB = db
+	core.ReplicaDB = db
+	startTestGRPCServices(t, db)
 
 	return db
+}
+
+func sqliteName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, "goshop_"+name)
 }

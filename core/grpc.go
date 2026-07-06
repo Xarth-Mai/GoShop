@@ -16,6 +16,9 @@ const (
 	GRPCRequestIDMetadata     = "x-request-id"
 )
 
+// InternalToken 内部 gRPC 鉴权 Token。
+var InternalToken = "goshop_internal_communication_secret_token"
+
 func InternalUnaryServerInterceptor() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 		start := time.Now()

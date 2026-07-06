@@ -18,11 +18,11 @@
 
 ## 项目亮点
 
-- **微服务拆分完整落地**：9 个 Go 服务独立进程运行，Caddy 统一网关路由，服务各自连接 `goshop_*` 独立数据库；同步调用优先 gRPC，HTTP-RPC 仅保留为测试和回滚 fallback。
+- **微服务拆分完整落地**：9 个 Go 服务独立进程运行，Caddy 统一网关路由，服务各自连接 `goshop_*` 独立数据库；服务间同步调用为 gRPC-only。
 - **交易一致性闭环**：普通订单覆盖价格试算、优惠券锁定、库存预占、支付回调、库存确认、售后退款；订单、支付、售后通过 Outbox/Inbox + NATS JetStream 做跨库最终一致性。
 - **高并发库存链路**：秒杀和下单库存预扣走 Valkey/Redis Lua 原子脚本，先在内存层完成库存判断和扣减，避免热点 SKU 直接压垮数据库行锁。
 - **延迟队列释放库存**：基于 Valkey ZSet 实现轻量延迟队列，普通订单 30 分钟、秒杀订单 15 秒超时检查，后台调度器自动取消未支付订单并回滚库存。
-- **可运行、可部署、可验证**：提供本地依赖 bootstrap、微服务 smoke run、Docker 单镜像、K8s baseline 编排和 Go/Vue 回归命令。
+- **可运行、可部署、可验证**：提供本地依赖 bootstrap、微服务 smoke run、Docker 单镜像和 Go/Vue 回归命令。
 - **前后台产品闭环**：Vue 3 前台覆盖商品、购物车、结算、订单详情；后台覆盖商品、订单、退款、财务、用户和技术引擎监控。
 
 ## 系统截图
@@ -114,7 +114,7 @@ flowchart LR
 | 后端 | Go, Gin, GORM, gRPC, zap |
 | 数据 | PostgreSQL, Valkey/Redis, NATS JetStream |
 | 前端 | Vue 3, Pinia, Vue Router, Vite, TypeScript |
-| 网关与部署 | Caddy, Docker, Kubernetes baseline, Cloudflare Tunnel 配置样例 |
+| 网关与部署 | Caddy, Docker, Cloudflare Tunnel 配置样例 |
 | 工程化 | OpenAPI 静态文档、服务 smoke check、Go/Vue 单元测试 |
 
 ## 本地运行
@@ -166,17 +166,9 @@ docker build -t ghcr.io/<owner>/goshop:<tag> .
 docker push ghcr.io/<owner>/goshop:<tag>
 ```
 
-K8s baseline 位于 `deploy/k8s/`，业务服务只暴露 ClusterIP，PostgreSQL/Valkey/NATS 第一阶段保持外置：
+主机部署使用 `deploy/Caddyfile.microservices` 和 `deploy/systemd/goshop@.service`。`deploy/k8s/` 保留但本轮不处理，本机不要求 K8s 真实或 dry-run 验证。
 
-```bash
-kubectl apply -f deploy/k8s/namespace.yaml
-kubectl apply -f deploy/k8s/config.yaml
-kubectl apply -f deploy/k8s/services.yaml
-kubectl apply -f deploy/k8s/deployments.yaml
-kubectl apply -f deploy/k8s/gateway.yaml
-```
-
-详细部署顺序、环境变量和回滚方式见 [docs/deployment.md](docs/deployment.md)。
+详细部署顺序、环境变量和 systemd 命令见 [docs/deployment.md](docs/deployment.md)。
 
 ## 验证命令
 
@@ -185,7 +177,6 @@ GOCACHE=/tmp/goshop-go-build go test ./...
 cd web && bun run build
 ./deploy/build.sh
 docker build -t goshop:test .
-kubectl apply --dry-run=client -f deploy/k8s
 ./deploy/smoke_run.sh start
 ./deploy/smoke_run.sh check
 ./deploy/smoke_run.sh stop
@@ -202,14 +193,14 @@ kubectl apply --dry-run=client -f deploy/k8s
 ├── internal/             # checkout/order/payment/inventory/outbox 等领域逻辑
 ├── models/               # GORM 数据模型
 ├── web/                  # Vue 3 前台与后台
-├── deploy/               # Caddy、Docker、K8s、smoke run 脚本
+├── deploy/               # Caddy、Docker、systemd、smoke run 脚本
 └── docs/                 # OpenAPI、微服务、部署和测试交接文档
 ```
 
 ## 扩展文档
 
-- [微服务拆分说明](docs/microservices.md)：服务端口、路由、gRPC fallback、内部契约矩阵。
-- [部署说明](docs/deployment.md)：Cloudflare Tunnel、Docker、K8s baseline、检查和回滚。
+- [微服务拆分说明](docs/microservices.md)：服务端口、Caddy 网关、gRPC-only 内部同步调用。
+- [部署说明](docs/deployment.md)：Cloudflare Tunnel、Docker、systemd、检查和回滚。
 - [事件说明](docs/events.md)：Outbox/Inbox 与 NATS JetStream 事件。
 - [Swagger/OpenAPI](docs/swagger.yaml)：公开 HTTP API 静态规格。
 - [测试交接提示词](docs/agent_test_prompts.md)：前端 E2E、微服务冒烟、Swagger QA 等非核心扩展测试。

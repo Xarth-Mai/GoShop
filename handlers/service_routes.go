@@ -34,7 +34,6 @@ func RegisterUserServiceRoutes(r *gin.Engine) {
 	admin.GET("/users", core.PermissionRequiredMiddleware("users:read"), AdminGetUsers)
 	admin.PUT("/users/:id/status", core.PermissionRequiredMiddleware("users:write"), AdminUpdateUserStatus)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterProductServiceRoutes(r *gin.Engine) {
@@ -60,7 +59,6 @@ func RegisterProductServiceRoutes(r *gin.Engine) {
 	admin.PUT("/reviews/:id/status", core.PermissionRequiredMiddleware("reviews:moderate"), AdminUpdateReviewStatus)
 	admin.DELETE("/reviews/:id", core.PermissionRequiredMiddleware("reviews:moderate"), AdminDeleteReview)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterCartServiceRoutes(r *gin.Engine) {
@@ -70,7 +68,6 @@ func RegisterCartServiceRoutes(r *gin.Engine) {
 	protected.DELETE("/cart/:skuId", RemoveFromCart)
 	protected.POST("/cart/sync", SyncCart)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterPromotionServiceRoutes(r *gin.Engine) {
@@ -81,7 +78,6 @@ func RegisterPromotionServiceRoutes(r *gin.Engine) {
 	protected.GET("/user-coupons", GetUserCoupons)
 	protected.POST("/user-coupons/receive", ReceiveCoupon)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterOrderServiceRoutes(r *gin.Engine) {
@@ -103,7 +99,6 @@ func RegisterOrderServiceRoutes(r *gin.Engine) {
 
 	r.GET("/api/metrics", GetMetrics)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterPaymentServiceRoutes(r *gin.Engine) {
@@ -118,7 +113,6 @@ func RegisterPaymentServiceRoutes(r *gin.Engine) {
 	admin.Use(core.AdminRequiredMiddleware())
 	admin.GET("/finance/reconciliation", core.PermissionRequiredMiddleware("finance:read"), AdminGetReconciliationRecords)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterAfterSaleServiceRoutes(r *gin.Engine) {
@@ -130,12 +124,10 @@ func RegisterAfterSaleServiceRoutes(r *gin.Engine) {
 	admin.GET("/refunds", core.PermissionRequiredMiddleware("orders:write"), AdminGetRefunds)
 	admin.POST("/orders/:id/refund/audit", core.PermissionRequiredMiddleware("orders:write"), AuditRefund)
 
-	RegisterInternalRoutes(r)
 }
 
 func RegisterInventoryServiceRoutes(r *gin.Engine) {
 	protected := protectedAPI(r)
 	protected.POST("/seckill", Seckill)
 
-	RegisterInternalRoutes(r)
 }
