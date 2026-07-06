@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,6 +81,47 @@ func setupPaidOrder(t *testing.T, db *gorm.DB, orderID string, quantity int) mod
 	return order
 }
 
+func requireRefundSucceededPayload(t *testing.T, db *gorm.DB, orderID string, wantAmount int, wantItems []refundSucceededItem) {
+	t.Helper()
+
+	var event models.OutboxEvent
+	if err := db.First(&event, "event_type = ? AND aggregate_type = ?", "RefundSucceeded", "refund").Error; err != nil {
+		t.Fatalf("expected RefundSucceeded outbox event: %v", err)
+	}
+	var payload struct {
+		RefundID    string                `json:"refundId"`
+		AfterSaleID string                `json:"afterSaleId"`
+		OrderID     string                `json:"orderId"`
+		Amount      int                   `json:"amount"`
+		Items       []refundSucceededItem `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil {
+		t.Fatalf("decode RefundSucceeded payload: %v", err)
+	}
+	if payload.RefundID == "" || payload.AfterSaleID == "" || payload.OrderID != orderID || payload.Amount != wantAmount {
+		t.Fatalf("unexpected RefundSucceeded payload: %+v", payload)
+	}
+	if len(payload.Items) != len(wantItems) {
+		t.Fatalf("expected %d payload items, got %d: %+v", len(wantItems), len(payload.Items), payload.Items)
+	}
+	for i := range wantItems {
+		if payload.Items[i] != wantItems[i] {
+			t.Fatalf("unexpected payload item %d: got %+v want %+v", i, payload.Items[i], wantItems[i])
+		}
+	}
+}
+
+func allowAnotherRefundApply(t *testing.T, db *gorm.DB, orderID string) {
+	t.Helper()
+	if err := db.Model(&models.Order{}).Where("id = ?", orderID).Updates(map[string]interface{}{
+		"status":            models.OrderStatusPaid,
+		"pay_status":        models.PayStatusPartialRefunded,
+		"after_sale_status": models.AfterSaleStatusNone,
+	}).Error; err != nil {
+		t.Fatalf("reset order refund state: %v", err)
+	}
+}
+
 func TestAfterSalePartialRefund(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	svc := NewService(db)
@@ -103,28 +145,38 @@ func TestAfterSalePartialRefund(t *testing.T) {
 	if err := db.First(&updatedOrder, "id = ?", order.ID).Error; err != nil {
 		t.Fatalf("query order: %v", err)
 	}
-	if updatedOrder.Status != models.OrderStatusPaid || updatedOrder.PayStatus != models.PayStatusPartialRefunded {
-		t.Fatalf("expected paid/partial refunded, got status=%d pay=%d", updatedOrder.Status, updatedOrder.PayStatus)
+	if updatedOrder.Status != models.OrderStatusPaid || updatedOrder.PayStatus != models.PayStatusPaid || updatedOrder.AfterSaleStatus != models.AfterSaleStatusNone {
+		t.Fatalf("expected order unchanged until aftersale events are consumed, got status=%d pay=%d aftersale=%d", updatedOrder.Status, updatedOrder.PayStatus, updatedOrder.AfterSaleStatus)
 	}
 
 	var updatedItem models.OrderItem
 	if err := db.First(&updatedItem, "id = ?", item.ID).Error; err != nil {
 		t.Fatalf("query item: %v", err)
 	}
-	if updatedItem.RefundedAmount != item.PayableAmount/2 {
-		t.Fatalf("expected refunded amount %d, got %d", item.PayableAmount/2, updatedItem.RefundedAmount)
+	if updatedItem.RefundedAmount != 0 {
+		t.Fatalf("approve should not synchronously update order item refunded amount, got %d", updatedItem.RefundedAmount)
 	}
 
 	var inv models.SkuInventory
 	if err := db.First(&inv, "sku_id = ?", item.SkuID).Error; err != nil {
 		t.Fatalf("query inventory: %v", err)
 	}
-	if inv.Sold != 1 || inv.Available != 99 {
-		t.Fatalf("expected sold=1 available=99, got sold=%d available=%d", inv.Sold, inv.Available)
+	if inv.Sold != 2 || inv.Available != 98 {
+		t.Fatalf("approve should not synchronously restock inventory, got sold=%d available=%d", inv.Sold, inv.Available)
 	}
-	var event models.OutboxEvent
-	if err := db.First(&event, "event_type = ? AND aggregate_type = ?", "RefundSucceeded", "refund").Error; err != nil {
-		t.Fatalf("expected RefundSucceeded outbox event: %v", err)
+	requireRefundSucceededPayload(t, db, order.ID, item.PayableAmount/2, []refundSucceededItem{{
+		OrderItemID: item.ID,
+		SkuID:       item.SkuID,
+		Quantity:    1,
+		Amount:      item.PayableAmount / 2,
+	}})
+
+	var refundCount int64
+	if err := db.Model(&models.RefundOrder{}).Where("order_id = ?", order.ID).Count(&refundCount).Error; err != nil {
+		t.Fatalf("count refunds: %v", err)
+	}
+	if refundCount != 1 {
+		t.Fatalf("duplicate approve should not create another refund, got %d", refundCount)
 	}
 }
 
@@ -149,11 +201,11 @@ func TestApplyRefund_DuplicateApplyingReturnsExisting(t *testing.T) {
 		t.Fatalf("expected one applying aftersale, got %d", count)
 	}
 
-	if err := db.Model(&models.OrderStateLog{}).Where("order_id = ? AND event = ?", order.ID, "AFTERSALE_APPLIED").Count(&count).Error; err != nil {
-		t.Fatalf("count state logs: %v", err)
+	if err := db.Model(&models.OutboxEvent{}).Where("aggregate_type = ? AND event_type = ?", "aftersale", "AfterSaleApplied").Count(&count).Error; err != nil {
+		t.Fatalf("count aftersale applied events: %v", err)
 	}
 	if count != 1 {
-		t.Fatalf("expected one AFTERSALE_APPLIED log, got %d", count)
+		t.Fatalf("expected one AfterSaleApplied event, got %d", count)
 	}
 }
 
@@ -172,8 +224,15 @@ func TestAfterSaleFullRefundAndReject(t *testing.T) {
 	if err := db.First(&refunded, "id = ?", fullOrder.ID).Error; err != nil {
 		t.Fatalf("query full order: %v", err)
 	}
-	if refunded.Status != models.OrderStatusRefunded || refunded.PayStatus != models.PayStatusRefunded {
-		t.Fatalf("expected full refund status, got status=%d pay=%d", refunded.Status, refunded.PayStatus)
+	if refunded.Status != models.OrderStatusPaid || refunded.PayStatus != models.PayStatusPaid {
+		t.Fatalf("approve should leave order for refund consumer, got status=%d pay=%d", refunded.Status, refunded.PayStatus)
+	}
+	var fullAfterSale models.AfterSaleOrder
+	if err := db.First(&fullAfterSale, "order_id = ?", fullOrder.ID).Error; err != nil {
+		t.Fatalf("query full aftersale: %v", err)
+	}
+	if fullAfterSale.Status != models.AfterSaleStatusRefunded || fullAfterSale.ApprovedAmount != fullOrder.PayableAmount {
+		t.Fatalf("expected local aftersale refunded, got status=%d amount=%d", fullAfterSale.Status, fullAfterSale.ApprovedAmount)
 	}
 
 	rejectOrder := setupPaidOrder(t, db, "ORDER-AFTERSALE-REJECT", 1)
@@ -187,8 +246,19 @@ func TestAfterSaleFullRefundAndReject(t *testing.T) {
 	if err := db.First(&rejected, "id = ?", rejectOrder.ID).Error; err != nil {
 		t.Fatalf("query reject order: %v", err)
 	}
-	if rejected.Status != models.OrderStatusRefundRejected || rejected.AfterSaleStatus != models.AfterSaleStatusRejected {
-		t.Fatalf("expected refund rejected state, got status=%d aftersale=%d", rejected.Status, rejected.AfterSaleStatus)
+	if rejected.Status != models.OrderStatusPaid || rejected.AfterSaleStatus != models.AfterSaleStatusNone {
+		t.Fatalf("reject should leave order for rejected-event consumer, got status=%d aftersale=%d", rejected.Status, rejected.AfterSaleStatus)
+	}
+	var rejectedAfterSale models.AfterSaleOrder
+	if err := db.First(&rejectedAfterSale, "order_id = ?", rejectOrder.ID).Error; err != nil {
+		t.Fatalf("query rejected aftersale: %v", err)
+	}
+	if rejectedAfterSale.Status != models.AfterSaleStatusRejected {
+		t.Fatalf("expected local aftersale rejected, got %d", rejectedAfterSale.Status)
+	}
+	var rejectedEvent models.OutboxEvent
+	if err := db.First(&rejectedEvent, "aggregate_id = ? AND event_type = ?", rejectedAfterSale.ID, "AfterSaleRejected").Error; err != nil {
+		t.Fatalf("expected AfterSaleRejected outbox event: %v", err)
 	}
 }
 
@@ -216,7 +286,10 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 		t.Fatal("orders and sku_inventories tables should not exist in aftersale isolated database")
 	}
 
-	// 2. 启动模拟的订单微服务 HTTP 服务监听 8105 端口，响应 refund-source, refund-apply, refund-complete RPC 请求
+	var refundCompleteCalls int32
+	var restockCalls int32
+
+	// 2. 启动模拟的订单微服务 HTTP 服务监听 8105 端口，响应 refund-source, refund-apply 请求
 	orderListener, err := net.Listen("tcp", "127.0.0.1:8105")
 	if err != nil {
 		if strings.Contains(err.Error(), "address already in use") {
@@ -252,9 +325,15 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 				})
 				return
 			}
-			if r.Method == "POST" && (strings.Contains(r.URL.Path, "/refund-apply") || strings.Contains(r.URL.Path, "/refund-complete")) {
+			if r.Method == "POST" && strings.Contains(r.URL.Path, "/refund-apply") {
 				w.WriteHeader(http.StatusOK)
 				w.Write([]byte(`{"status":"success"}`))
+				return
+			}
+			if r.Method == "POST" && strings.Contains(r.URL.Path, "/refund-complete") {
+				atomic.AddInt32(&refundCompleteCalls, 1)
+				w.WriteHeader(http.StatusInternalServerError)
+				w.Write([]byte(`{"error":"refund-complete should be async"}`))
 				return
 			}
 			w.WriteHeader(http.StatusNotFound)
@@ -263,7 +342,7 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 	go orderSrv.Serve(orderListener)
 	defer orderSrv.Shutdown(context.Background())
 
-	// 3. 启动模拟的库存微服务 HTTP 服务监听 8103 端口，响应 inventory/restock RPC 请求
+	// 3. 库存 restock 现在由 RefundSucceeded 消费者处理；这里故意返回失败，approve 也不应依赖它
 	invListener, err := net.Listen("tcp", "127.0.0.1:8103")
 	if err != nil {
 		if strings.Contains(err.Error(), "address already in use") {
@@ -277,8 +356,9 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			if r.Method == "POST" && strings.Contains(r.URL.Path, "/inventory/restock") {
-				w.WriteHeader(http.StatusOK)
-				w.Write([]byte(`{"status":"success"}`))
+				atomic.AddInt32(&restockCalls, 1)
+				w.WriteHeader(http.StatusInternalServerError)
+				w.Write([]byte(`{"error":"restock should be async"}`))
 				return
 			}
 			w.WriteHeader(http.StatusNotFound)
@@ -321,6 +401,17 @@ func TestAfterSaleService_IsolatedDB(t *testing.T) {
 	if refundOrder.Amount != 39900 || refundOrder.Status != models.RefundStatusSuccess {
 		t.Errorf("unexpected refund order: %+v", refundOrder)
 	}
+	completeCalls := atomic.LoadInt32(&refundCompleteCalls)
+	restockCallCount := atomic.LoadInt32(&restockCalls)
+	if completeCalls != 0 || restockCallCount != 0 {
+		t.Fatalf("approve should not call sync refund-complete/restock, got complete=%d restock=%d", completeCalls, restockCallCount)
+	}
+	requireRefundSucceededPayload(t, dbIsolated, "ORDER-AS-ISO-01", 39900, []refundSucceededItem{{
+		OrderItemID: 1,
+		SkuID:       1,
+		Quantity:    1,
+		Amount:      39900,
+	}})
 }
 
 func TestAfterSaleRefundCapping(t *testing.T) {
@@ -339,6 +430,7 @@ func TestAfterSaleRefundCapping(t *testing.T) {
 	if err := svc.AuditRefund(order.ID, AuditRequest{Action: "approve"}); err != nil {
 		t.Fatalf("AuditRefund 1 failed: %v", err)
 	}
+	allowAnotherRefundApply(t, db, order.ID)
 
 	// 2. 第二笔退款：尝试退 2 个商品 (但其实只剩 1 个可退)
 	err := svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{
@@ -359,6 +451,7 @@ func TestAfterSaleRefundCapping(t *testing.T) {
 	if err := svc.AuditRefund(order.ID, AuditRequest{Action: "approve"}); err != nil {
 		t.Fatalf("AuditRefund 2 failed: %v", err)
 	}
+	allowAnotherRefundApply(t, db, order.ID)
 
 	// 4. 第三次申请：已无剩余可退金额
 	err = svc.ApplyRefund(order.UserID, order.ID, ApplyRequest{

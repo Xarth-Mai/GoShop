@@ -54,10 +54,17 @@
 
 * **事件主题 (Subject)**：`goshop.events.order.ordercanceled`
 * **发布者 (Publisher)**：`goshop-order-service`（超时未支付自动取消订单，或用户手动取消订单后发布）
+* **订阅消费方 (Subscribers)**：
+  1. **`goshop-inventory-service`**（`goshop-inventory-service-group`）：
+     * **逻辑描述**：释放仍处于 `Reserved` 状态的库存预占记录，重复消费或已释放记录直接成功。
+  2. **`goshop-promotion-service`**（`goshop-promotion-service-group`）：
+     * **逻辑描述**：当 `userCouponId > 0` 时释放当前订单锁定的用户优惠券；未使用优惠券时直接成功。
 * **事件 Payload 结构**：
   ```json
   {
     "orderId": "ORD-10001",
+    "userId": 1,
+    "userCouponId": 12,
     "reason": "支付超时自动取消"
   }
   ```
@@ -68,13 +75,18 @@
 
 * **事件主题 (Subject)**：`goshop.events.aftersale.aftersaleapplied`
 * **发布者 (Publisher)**：`goshop-aftersale-service`（用户在客户端发起退款/退货退款申请后产生）
+* **订阅消费方 (Subscribers)**：
+  1. **`goshop-order-service`**（`goshop-order-service-group`）：
+     * **逻辑描述**：将订单标记为退款申请中，重复当前申请稳定成功。
 * **事件 Payload 结构**：
   ```json
   {
-    "afterSaleOrderId": "AFS-10001",
+    "afterSaleId": "AFS-10001",
     "orderId": "ORD-10001",
     "userId": 1,
-    "refundAmount": 79800
+    "applyAmount": 79800,
+    "reason": "不想要了",
+    "proof": "https://example.com/proof.jpg"
   }
   ```
 
@@ -83,13 +95,27 @@
 ### 5. RefundSucceeded (退款成功事件)
 
 * **事件主题 (Subject)**：`goshop.events.refund.refundsucceeded`
-* **发布者 (Publisher)**：`goshop-aftersale-service`（管理员审批通过退款并成功回写财务分录后发布）
+* **发布者 (Publisher)**：`goshop-aftersale-service`（管理员审批通过退款并成功写入售后、退款单和财务分录后发布）
+* **订阅消费方 (Subscribers)**：
+  1. **`goshop-order-service`**（`goshop-order-service-group`）：
+     * **逻辑描述**：按 `items[].orderItemId + amount` 更新订单退款金额与订单退款状态。
+  2. **`goshop-inventory-service`**（`goshop-inventory-service-group`）：
+     * **逻辑描述**：按 `refundId/afterSaleId + skuId` 幂等回补已售库存。
 * **事件 Payload 结构**：
   ```json
   {
-    "refundOrderId": "REF-10001",
+    "refundId": "REF-10001",
+    "afterSaleId": "AFS-10001",
     "orderId": "ORD-10001",
-    "amount": 79800
+    "amount": 79800,
+    "items": [
+      {
+        "orderItemId": 1,
+        "skuId": 1,
+        "quantity": 1,
+        "amount": 39900
+      }
+    ]
   }
   ```
 
@@ -99,12 +125,14 @@
 
 * **事件主题 (Subject)**：`goshop.events.aftersale.aftersalerejected`
 * **发布者 (Publisher)**：`goshop-aftersale-service`（运营人员审核驳回用户的售后退款申请后发布）
+* **订阅消费方 (Subscribers)**：
+  1. **`goshop-order-service`**（`goshop-order-service-group`）：
+     * **逻辑描述**：驳回订单退款状态，重复驳回稳定成功。
 * **事件 Payload 结构**：
   ```json
   {
-    "afterSaleOrderId": "AFS-10001",
-    "orderId": "ORD-10001",
-    "reason": "商品已影响二次销售"
+    "afterSaleId": "AFS-10001",
+    "orderId": "ORD-10001"
   }
   ```
 

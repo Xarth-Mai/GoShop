@@ -1,6 +1,7 @@
 package order
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -178,7 +179,7 @@ func TestCreateOrder_CouponValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("Cancel Pending Order Releases Coupon Lock", func(t *testing.T) {
+	t.Run("Cancel Pending Order Publishes Release Event", func(t *testing.T) {
 		now := time.Now()
 		coupon := models.Coupon{
 			ID:        12,
@@ -208,16 +209,19 @@ func TestCreateOrder_CouponValidation(t *testing.T) {
 			t.Fatalf("CancelPendingOrder failed: %v", err)
 		}
 
-		var uc models.UserCoupon
-		if err := db.First(&uc, "id = ?", 12).Error; err != nil {
-			t.Fatalf("failed to check user coupon: %v", err)
-		}
-		if uc.Status != models.UserCouponStatusAvailable || uc.LockedOrderID != "" || uc.LockedAt != nil {
-			t.Fatalf("expected coupon lock released, got status=%d lockedOrder=%q lockedAt=%v", uc.Status, uc.LockedOrderID, uc.LockedAt)
-		}
 		var event models.OutboxEvent
 		if err := db.First(&event, "aggregate_id = ? AND event_type = ?", res.OrderID, "OrderCanceled").Error; err != nil {
 			t.Fatalf("expected OrderCanceled outbox event: %v", err)
+		}
+		var payload struct {
+			OrderID      string `json:"orderId"`
+			UserCouponID uint   `json:"userCouponId"`
+		}
+		if err := json.Unmarshal([]byte(event.Payload), &payload); err != nil {
+			t.Fatalf("decode OrderCanceled payload: %v", err)
+		}
+		if payload.OrderID != res.OrderID || payload.UserCouponID != 12 {
+			t.Fatalf("unexpected OrderCanceled payload: %+v", payload)
 		}
 	})
 

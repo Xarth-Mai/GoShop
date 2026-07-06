@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"GoShop/api/gen/aftersalepb"
@@ -21,6 +22,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -29,6 +31,13 @@ import (
 )
 
 const timeout = 2 * time.Second
+
+type grpcConnKey struct {
+	service string
+	addr    string
+}
+
+var grpcConnCache sync.Map
 
 type AddressSnapshot struct {
 	ID            uint   `json:"id"`
@@ -410,12 +419,45 @@ func callGRPC(service string, db *gorm.DB, call func(context.Context, *grpc.Clie
 		core.GRPCRequestIDMetadata, requestID(service, db),
 	)
 
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := cachedGRPCConn(service, addr)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
 	return call(ctx, conn)
+}
+
+func cachedGRPCConn(service, addr string) (*grpc.ClientConn, error) {
+	key := grpcConnKey{service: service, addr: addr}
+	if conn, ok := grpcConnCache.Load(key); ok {
+		cached := conn.(*grpc.ClientConn)
+		switch cached.GetState() {
+		case connectivity.Ready, connectivity.Idle, connectivity.Connecting:
+			return cached, nil
+		default:
+			grpcConnCache.Delete(key)
+			_ = cached.Close()
+		}
+	}
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return nil, err
+	}
+	actual, loaded := grpcConnCache.LoadOrStore(key, conn)
+	if loaded {
+		_ = conn.Close()
+		return actual.(*grpc.ClientConn), nil
+	}
+	return conn, nil
+}
+
+func resetGRPCConnCacheForTest() {
+	grpcConnCache.Range(func(key, value interface{}) bool {
+		grpcConnCache.Delete(key)
+		if conn, ok := value.(*grpc.ClientConn); ok {
+			_ = conn.Close()
+		}
+		return true
+	})
 }
 
 func grpcAddr(service string) (string, error) {

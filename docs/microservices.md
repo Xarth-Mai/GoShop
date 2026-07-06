@@ -428,16 +428,18 @@ Priority meaning: P0 = transactional checkout/payment/refund/scheduler path; P1 
 | Internal write | Client path | gRPC fallback | Retry policy |
 | --- | --- | --- | --- |
 | `POST /api/internal/orders/:id/cancel-pending` | scheduler -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry in client; scheduler keeps its existing delayed retry |
-| `POST /api/internal/promotion/release` | order -> promotion gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry |
-| `POST /api/internal/inventory/release` | order -> inventory gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry |
+| `POST /api/internal/promotion/release` | `OrderCanceled` event -> promotion consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; Inbox + coupon lock state guard idempotency |
+| `POST /api/internal/inventory/release` | `OrderCanceled` event -> inventory consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; Inbox + reservation status guard idempotency |
 | `POST /api/internal/cart/clear-items` | order -> cart gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; caller remains best-effort |
 | `POST /api/internal/promotion/lock` | order -> promotion gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `orderId` is the idempotency boundary |
 | `POST /api/internal/inventory/reserve` | order -> inventory gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `orderId + skuId` is the idempotency boundary |
-| `POST /api/internal/orders/:id/refund-complete` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; order refund state guards idempotency |
-| `POST /api/internal/orders/:id/refund-reject` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; rejected state is stable no-op |
+| `POST /api/internal/orders/:id/refund-complete` | `RefundSucceeded` event -> order consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; Inbox + order refund state guard idempotency |
+| `POST /api/internal/orders/:id/refund-reject` | `AfterSaleRejected` event -> order consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; rejected state is stable no-op |
 | `POST /api/internal/orders/seckill-create` | seckill handler -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `orderId` is the idempotency boundary |
-| `POST /api/internal/inventory/restock` | aftersale -> inventory gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `refundId/afterSaleId + skuId` is the idempotency boundary |
-| `POST /api/internal/orders/:id/refund-apply` | aftersale -> order gRPC | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; current Applying `orderId + userId` is the idempotency boundary |
+| `POST /api/internal/inventory/restock` | `RefundSucceeded` event -> inventory consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; `refundId/afterSaleId + skuId` is the idempotency boundary |
+| `POST /api/internal/orders/:id/refund-apply` | `AfterSaleApplied` event -> order consumer; gRPC kept for compatibility | HTTP only when gRPC is unavailable, deadline exceeded, or unimplemented | no automatic retry; current Applying `orderId + userId` is the idempotency boundary |
+
+Current write ownership rule: order creation may synchronously reserve stock and lock coupons before the local order commit, with compensating release on local commit failure. Cancellation and aftersale state propagation are asynchronous: order and aftersale publish Outbox events, and inventory/promotion/order consumers apply final state through Inbox-protected local transactions.
 
 ## Database Bootstrap And Seed Data
 

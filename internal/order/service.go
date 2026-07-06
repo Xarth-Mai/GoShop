@@ -47,76 +47,81 @@ func NewService(db *gorm.DB) Service {
 
 func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, error) {
 	var result CreateResult
-	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		preview, err := checkout.NewService(tx).Calculate(userID, req)
+	preview, err := checkout.NewService(s.DB).Calculate(userID, req)
+	if err != nil {
+		return result, err
+	}
+	if req.UserCouponID > 0 && preview.SelectedUserCouponID == 0 {
+		return result, fmt.Errorf("优惠券不可用或已失效")
+	}
+
+	address, err := checkout.LoadAddressSnapshot(s.DB, userID, req.AddressID)
+	if err != nil {
+		return result, fmt.Errorf("收货地址不存在")
+	}
+
+	orderID := fmt.Sprintf("GS-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
+	payExpireAt := time.Now().Add(PendingPaymentTTL)
+	items := make([]serviceclient.ReserveStockItem, 0, len(preview.Items))
+	for _, item := range preview.Items {
+		items = append(items, serviceclient.ReserveStockItem{SkuID: item.SkuID, Qty: item.Quantity})
+	}
+
+	orderItems := make([]models.OrderItem, 0, len(preview.Items))
+	for _, item := range preview.Items {
+		orderItems = append(orderItems, models.OrderItem{
+			SkuID:              item.SkuID,
+			Price:              item.Price,
+			Quantity:           item.Quantity,
+			OriginAmount:       item.OriginAmount,
+			ItemDiscountAmount: item.ItemDiscountAmount,
+			PayableAmount:      item.PayableAmount,
+		})
+	}
+
+	if req.UserCouponID > 0 && preview.SelectedUserCouponID > 0 {
+		discountAmount, err := serviceclient.LockCoupon(s.DB, userID, req.UserCouponID, orderID, preview.GoodsOriginAmount)
 		if err != nil {
-			return err
+			return result, err
 		}
-		if req.UserCouponID > 0 && preview.SelectedUserCouponID == 0 {
-			return fmt.Errorf("优惠券不可用或已失效")
+		if discountAmount != preview.GoodsDiscountAmount {
+			releaseCouponAfterCreateFailure(s.DB, req.UserCouponID, orderID)
+			return result, fmt.Errorf("优惠券金额已变化，请重新试算")
 		}
+	}
 
-		address, err := checkout.LoadAddressSnapshot(tx, userID, req.AddressID)
-		if err != nil {
-			return fmt.Errorf("收货地址不存在")
+	if err := serviceclient.ReserveStock(s.DB, orderID, userID, items); err != nil {
+		if preview.SelectedUserCouponID > 0 {
+			releaseCouponAfterCreateFailure(s.DB, preview.SelectedUserCouponID, orderID)
 		}
+		return result, fmt.Errorf("预占库存失败: %v", err)
+	}
 
-		orderID := fmt.Sprintf("GS-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
-		payExpireAt := time.Now().Add(PendingPaymentTTL)
-		items := make([]serviceclient.ReserveStockItem, 0, len(preview.Items))
-		for _, item := range preview.Items {
-			items = append(items, serviceclient.ReserveStockItem{SkuID: item.SkuID, Qty: item.Quantity})
-		}
+	receiverAddrSnapshot := address.FullAddress
+	order := models.Order{
+		ID:                  orderID,
+		UserID:              userID,
+		TotalAmount:         preview.PayableAmount,
+		DiscountAmount:      preview.GoodsDiscountAmount,
+		GoodsOriginAmount:   preview.GoodsOriginAmount,
+		GoodsDiscountAmount: preview.GoodsDiscountAmount,
+		ShippingFee:         preview.ShippingFee,
+		TaxFee:              preview.TaxFee,
+		PayableAmount:       preview.PayableAmount,
+		Status:              models.OrderStatusPendingPayment,
+		PayStatus:           models.PayStatusUnpaid,
+		AfterSaleStatus:     models.AfterSaleStatusNone,
+		UserCouponID:        preview.SelectedUserCouponID,
+		ReceiverName:        address.ReceiverName,
+		ReceiverPhone:       address.ReceiverPhone,
+		ReceiverAddr:        receiverAddrSnapshot,
+		PayExpireAt:         &payExpireAt,
+		Items:               orderItems,
+	}
 
-		orderItems := make([]models.OrderItem, 0, len(preview.Items))
-		for _, item := range preview.Items {
-			orderItems = append(orderItems, models.OrderItem{
-				SkuID:              item.SkuID,
-				Price:              item.Price,
-				Quantity:           item.Quantity,
-				OriginAmount:       item.OriginAmount,
-				ItemDiscountAmount: item.ItemDiscountAmount,
-				PayableAmount:      item.PayableAmount,
-			})
-		}
-
-		receiverAddrSnapshot := address.FullAddress
-		order := models.Order{
-			ID:                  orderID,
-			UserID:              userID,
-			TotalAmount:         preview.PayableAmount,
-			DiscountAmount:      preview.GoodsDiscountAmount,
-			GoodsOriginAmount:   preview.GoodsOriginAmount,
-			GoodsDiscountAmount: preview.GoodsDiscountAmount,
-			ShippingFee:         preview.ShippingFee,
-			TaxFee:              preview.TaxFee,
-			PayableAmount:       preview.PayableAmount,
-			Status:              models.OrderStatusPendingPayment,
-			PayStatus:           models.PayStatusUnpaid,
-			AfterSaleStatus:     models.AfterSaleStatusNone,
-			UserCouponID:        preview.SelectedUserCouponID,
-			ReceiverName:        address.ReceiverName,
-			ReceiverPhone:       address.ReceiverPhone,
-			ReceiverAddr:        receiverAddrSnapshot,
-			PayExpireAt:         &payExpireAt,
-			Items:               orderItems,
-		}
+	err = s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&order).Error; err != nil {
 			return err
-		}
-		if req.UserCouponID > 0 && preview.SelectedUserCouponID > 0 {
-			discountAmount, err := serviceclient.LockCoupon(tx, userID, req.UserCouponID, order.ID, preview.GoodsOriginAmount)
-			if err != nil {
-				return err
-			}
-			if discountAmount != preview.GoodsDiscountAmount {
-				return fmt.Errorf("优惠券金额已变化，请重新试算")
-			}
-		}
-
-		err = serviceclient.ReserveStock(tx, order.ID, userID, items)
-		if err != nil {
-			return fmt.Errorf("预占库存失败: %v", err)
 		}
 
 		if preview.SelectedUserCouponID > 0 && preview.GoodsDiscountAmount > 0 {
@@ -151,20 +156,40 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 			return err
 		}
 
-		var skuIDs []uint
-		for _, item := range req.Items {
-			skuIDs = append(skuIDs, item.SkuID)
-		}
-		if len(skuIDs) > 0 {
-			if err := serviceclient.ClearCartItems(tx, userID, skuIDs); err != nil {
-				core.Logger.Warn("清理购物车失败", zap.Uint("userId", userID), zap.Error(err))
-			}
-		}
-
-		result = CreateResult{OrderID: orderID, PayExpireAt: payExpireAt, TotalAmount: preview.PayableAmount}
 		return nil
 	})
-	return result, err
+	if err != nil {
+		releaseStockAfterCreateFailure(s.DB, orderID)
+		if preview.SelectedUserCouponID > 0 {
+			releaseCouponAfterCreateFailure(s.DB, preview.SelectedUserCouponID, orderID)
+		}
+		return result, err
+	}
+
+	var skuIDs []uint
+	for _, item := range req.Items {
+		skuIDs = append(skuIDs, item.SkuID)
+	}
+	if len(skuIDs) > 0 {
+		if err := serviceclient.ClearCartItems(s.DB, userID, skuIDs); err != nil {
+			core.Logger.Warn("清理购物车失败", zap.Uint("userId", userID), zap.Error(err))
+		}
+	}
+
+	result = CreateResult{OrderID: orderID, PayExpireAt: payExpireAt, TotalAmount: preview.PayableAmount}
+	return result, nil
+}
+
+func releaseCouponAfterCreateFailure(db *gorm.DB, userCouponID uint, orderID string) {
+	if err := serviceclient.ReleaseCouponLock(db, userCouponID, orderID); err != nil {
+		core.Logger.Warn("订单创建失败后释放优惠券失败", zap.Uint("userCouponId", userCouponID), zap.String("orderId", orderID), zap.Error(err))
+	}
+}
+
+func releaseStockAfterCreateFailure(db *gorm.DB, orderID string) {
+	if err := serviceclient.ReleaseStock(db, orderID); err != nil {
+		core.Logger.Warn("订单创建失败后释放库存失败", zap.String("orderId", orderID), zap.Error(err))
+	}
 }
 
 func (s Service) CancelPendingOrder(orderID, reason string) error {
@@ -182,21 +207,14 @@ func (s Service) CancelPendingOrder(orderID, reason string) error {
 		if err := tx.Save(&order).Error; err != nil {
 			return err
 		}
-		if order.UserCouponID > 0 {
-			if err := serviceclient.ReleaseCouponLock(tx, order.UserCouponID, order.ID); err != nil {
-				core.Logger.Warn("释放优惠券失败", zap.String("orderId", order.ID), zap.Error(err))
-			}
-		}
-		if err := serviceclient.ReleaseStock(tx, order.ID); err != nil {
-			core.Logger.Warn("释放预占库存失败", zap.String("orderId", order.ID), zap.Error(err))
-		}
 		if err := appendStateLog(tx, order.ID, fromStatus, models.OrderStatusCanceled, order.UserID, "ORDER_TIMEOUT_CANCELED", reason); err != nil {
 			return err
 		}
 		return outbox.Publish(tx, "order", order.ID, "OrderCanceled", map[string]interface{}{
-			"orderId": order.ID,
-			"userId":  order.UserID,
-			"reason":  reason,
+			"orderId":      order.ID,
+			"userId":       order.UserID,
+			"userCouponId": order.UserCouponID,
+			"reason":       reason,
 		})
 	})
 }

@@ -57,6 +57,13 @@ type orderRefundItem struct {
 	RefundableAmount int  `json:"refundableAmount"`
 }
 
+type refundSucceededItem struct {
+	OrderItemID uint `json:"orderItemId"`
+	SkuID       uint `json:"skuId"`
+	Quantity    int  `json:"quantity"`
+	Amount      int  `json:"amount"`
+}
+
 func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		existing, err := findApplyingAfterSale(tx, userID, orderID)
@@ -69,6 +76,9 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 
 		order, err := loadOrderRefundSource(tx, userID, orderID)
 		if err != nil {
+			return err
+		}
+		if err := applyLocalRefundProgress(tx, order.OrderID, order.Items); err != nil {
 			return err
 		}
 		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
@@ -179,14 +189,13 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 			}
 		}
 
-		if err := markOrderRefundApplying(tx, order.OrderID, userID, req.RefundReason, req.RefundProof); err != nil {
-			return err
-		}
 		return outbox.Publish(tx, "aftersale", afterSale.ID, "AfterSaleApplied", map[string]interface{}{
 			"afterSaleId": afterSale.ID,
 			"orderId":     order.OrderID,
 			"userId":      userID,
 			"applyAmount": afterSale.ApplyAmount,
+			"reason":      req.RefundReason,
+			"proof":       req.RefundProof,
 		})
 	})
 }
@@ -252,17 +261,14 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 		}
 	}
 
-	restockItems := make([]serviceclient.RestockStockItem, 0, len(afterSale.Items))
-	completeItems := make([]serviceclient.RefundCompleteItem, 0, len(afterSale.Items))
+	eventItems := make([]refundSucceededItem, 0, len(afterSale.Items))
 	for _, item := range afterSale.Items {
-		restockItems = append(restockItems, serviceclient.RestockStockItem{SkuID: item.SkuID, Quantity: item.Quantity})
-		completeItems = append(completeItems, serviceclient.RefundCompleteItem{OrderItemID: item.OrderItemID, Amount: item.ApplyAmount})
-	}
-	if err := restockInventoryItems(tx, order.OrderID, refund.ID, afterSale.ID, restockItems); err != nil {
-		return err
-	}
-	if err := completeOrderRefund(tx, order.OrderID, completeItems, "商家审核通过并模拟退款"); err != nil {
-		return err
+		eventItems = append(eventItems, refundSucceededItem{
+			OrderItemID: item.OrderItemID,
+			SkuID:       item.SkuID,
+			Quantity:    item.Quantity,
+			Amount:      item.ApplyAmount,
+		})
 	}
 
 	entries := []models.AccountingEntry{
@@ -291,6 +297,7 @@ func (s Service) approve(tx *gorm.DB, orderID string) error {
 		"afterSaleId": afterSale.ID,
 		"orderId":     order.OrderID,
 		"amount":      refund.Amount,
+		"items":       eventItems,
 	})
 }
 
@@ -302,9 +309,6 @@ func (s Service) reject(tx *gorm.DB, orderID string) error {
 			return err
 		}
 	} else if err != gorm.ErrRecordNotFound {
-		return err
-	}
-	if err := rejectOrderRefund(tx, orderID); err != nil {
 		return err
 	}
 	return outbox.Publish(tx, "aftersale", afterSale.ID, "AfterSaleRejected", map[string]interface{}{
@@ -329,6 +333,45 @@ func sumRefundedAmount(tx *gorm.DB, orderID string) int {
 		Select("COALESCE(SUM(amount), 0)").
 		Scan(&total).Error
 	return int(total)
+}
+
+func applyLocalRefundProgress(tx *gorm.DB, orderID string, items []orderRefundItem) error {
+	type row struct {
+		OrderItemID uint
+		Quantity    int
+		Amount      int
+	}
+	var rows []row
+	if err := tx.Table("after_sale_items").
+		Select("after_sale_items.order_item_id, COALESCE(SUM(after_sale_items.quantity), 0) AS quantity, COALESCE(SUM(after_sale_items.approved_amount), 0) AS amount").
+		Joins("JOIN after_sale_orders ON after_sale_orders.id = after_sale_items.after_sale_id").
+		Where("after_sale_orders.order_id = ? AND after_sale_orders.status = ?", orderID, models.AfterSaleStatusRefunded).
+		Group("after_sale_items.order_item_id").
+		Scan(&rows).Error; err != nil {
+		return err
+	}
+	byItem := make(map[uint]row, len(rows))
+	for _, r := range rows {
+		byItem[r.OrderItemID] = r
+	}
+	for i := range items {
+		local := byItem[items[i].OrderItemID]
+		if local.Amount > items[i].RefundedAmount {
+			items[i].RefundedAmount = local.Amount
+		}
+		items[i].RefundableAmount = items[i].PayableAmount - items[i].RefundedAmount
+		if items[i].RefundableAmount < 0 {
+			items[i].RefundableAmount = 0
+		}
+		remainingQty := items[i].Quantity - local.Quantity
+		if remainingQty < 0 {
+			remainingQty = 0
+		}
+		if remainingQty < items[i].RefundableQty {
+			items[i].RefundableQty = remainingQty
+		}
+	}
+	return nil
 }
 
 func findApplyingAfterSale(tx *gorm.DB, userID uint, orderID string) (models.AfterSaleOrder, error) {
@@ -390,20 +433,4 @@ func loadOrderRefundSource(tx *gorm.DB, userID uint, orderID string) (orderRefun
 		AfterSaleStatus: source.AfterSaleStatus,
 		Items:           items,
 	}, nil
-}
-
-func markOrderRefundApplying(tx *gorm.DB, orderID string, userID uint, reason, proof string) error {
-	return serviceclient.ApplyRefund(tx, orderID, userID, reason, proof)
-}
-
-func completeOrderRefund(tx *gorm.DB, orderID string, items []serviceclient.RefundCompleteItem, remark string) error {
-	return serviceclient.CompleteOrderRefund(tx, orderID, items, remark)
-}
-
-func rejectOrderRefund(tx *gorm.DB, orderID string) error {
-	return serviceclient.RejectOrderRefund(tx, orderID)
-}
-
-func restockInventoryItems(tx *gorm.DB, orderID, refundID, afterSaleID string, items []serviceclient.RestockStockItem) error {
-	return serviceclient.RestockStock(tx, orderID, refundID, afterSaleID, items)
 }
