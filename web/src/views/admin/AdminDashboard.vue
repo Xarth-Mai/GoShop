@@ -9,6 +9,17 @@ interface OrderInfo {
   status: number
 }
 
+const orderStatusMap: Record<number, string> = {
+  10: '待支付',
+  20: '已支付',
+  30: '已发货',
+  50: '已完成',
+  60: '已取消',
+  110: '退款申请中',
+  120: '已退款',
+  130: '退款已拒绝'
+}
+
 const dashboardStats = ref({
   ordersCount: 0,
   paidOrdersCount: 0,
@@ -115,7 +126,7 @@ onMounted(() => {
             </td>
             <td style="padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center;">
               <span :class="'status-badge status-' + order.status">
-                {{ order.status === 10 ? '待支付' : order.status === 20 ? '已支付' : order.status === 30 ? '已发货' : order.status === 50 ? '已完成' : '其他' }}
+                {{ orderStatusMap[order.status] || '其他' }}
               </span>
             </td>
           </tr>

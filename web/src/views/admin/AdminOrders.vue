@@ -144,6 +144,8 @@ onMounted(fetchOrders)
             <span v-else-if="order.status === 30" class="badge badge-shipped">已发货</span>
             <span v-else-if="order.status === 50" class="badge badge-completed">已完成</span>
             <span v-else-if="order.status === 60" class="badge badge-cancelled">已取消</span>
+            <span v-else-if="order.status === 110" class="badge badge-coral">退款申请中</span>
+            <span v-else-if="order.status === 120" class="badge badge-cancelled">已退款</span>
             <span v-else-if="order.status === 130" class="badge badge-paid">退款已拒绝</span>
             <span v-else class="badge">{{ order.status }}</span>
           </td>
