@@ -502,8 +502,15 @@ func (s Service) CompleteRefund(orderID string, items []RefundCompleteItem, rema
 			Scan(&totalRefunded).Error; err != nil {
 			return err
 		}
+		var totalPayable int64
+		if err := tx.Model(&models.OrderItem{}).
+			Where("order_id = ?", orderID).
+			Select("COALESCE(SUM(payable_amount), 0)").
+			Scan(&totalPayable).Error; err != nil {
+			return err
+		}
 		fromStatus := order.Status
-		if int(totalRefunded) >= order.TotalAmount {
+		if int(totalRefunded) >= int(totalPayable) {
 			order.Status = models.OrderStatusRefunded
 			order.PayStatus = models.PayStatusRefunded
 		} else {

@@ -340,7 +340,7 @@ onUnmounted(() => {
                   @click="openRefund(order.id)"
                   variant="secondary"
                   class="refund-btn-action"
-                  v-if="order.status === ORDER_STATUS.PAID"
+                  v-if="order.status === ORDER_STATUS.PAID || order.status === ORDER_STATUS.SHIPPED || order.status === ORDER_STATUS.REFUND_REJECTED"
                 >
                   申请退款
                 </Button>

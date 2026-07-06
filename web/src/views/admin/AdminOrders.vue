@@ -144,6 +144,7 @@ onMounted(fetchOrders)
             <span v-else-if="order.status === 30" class="badge badge-shipped">已发货</span>
             <span v-else-if="order.status === 50" class="badge badge-completed">已完成</span>
             <span v-else-if="order.status === 60" class="badge badge-cancelled">已取消</span>
+            <span v-else-if="order.status === 130" class="badge badge-paid">退款已拒绝</span>
             <span v-else class="badge">{{ order.status }}</span>
           </td>
           <td>
@@ -155,7 +156,7 @@ onMounted(fetchOrders)
           </td>
           <td>{{ new Date(order.createdAt).toLocaleString() }}</td>
           <td>
-            <button v-if="order.status === 20" @click="openShipDialog(order.id)" class="action-btn">发货</button>
+            <button v-if="order.status === 20 || (order.status === 130 && !order.trackingNo)" @click="openShipDialog(order.id)" class="action-btn">发货</button>
             <button @click="openOrderDetail(order.id)" class="action-btn-gray">详情</button>
           </td>
         </tr>
