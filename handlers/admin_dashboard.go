@@ -6,8 +6,9 @@ import (
 	"sort"
 	"time"
 
+	"GoShop/api/gen/aftersalepb"
+	"GoShop/api/gen/productpb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -70,8 +71,13 @@ func AdminGetDashboardStats(c *gin.Context) {
 
 	// 3. 待处理退款单
 	var pendingRefundCount int64
-	if count, err := serviceclient.GetPendingAfterSaleCount(core.DB); err == nil {
-		pendingRefundCount = count
+	ctx, cancel, conn, err := core.GetGRPCConn("aftersale", core.DB)
+	if err == nil {
+		client := aftersalepb.NewAfterSaleInternalServiceClient(conn)
+		if resp, err := client.GetPendingAfterSaleCount(ctx, &aftersalepb.GetPendingAfterSaleCountRequest{}); err == nil {
+			pendingRefundCount = resp.GetCount()
+		}
+		cancel()
 	}
 
 	// 4. 热销商品排行榜前 5。订单服务只聚合 sku_id，商品名称通过产品服务内部契约补齐。
@@ -128,18 +134,29 @@ func productSummaryForDashboard(skuID uint) struct {
 	Name         string
 	CategoryName string
 } {
-	resp, err := serviceclient.GetProductCartSummary(core.DB, skuID)
+	ctx, cancel, conn, err := core.GetGRPCConn("product", core.DB)
 	if err != nil {
 		return struct {
 			Name         string
 			CategoryName string
 		}{Name: fmt.Sprintf("SKU-%d", skuID), CategoryName: "未分类"}
 	}
-	if resp.CategoryName == "" {
-		resp.CategoryName = "未分类"
+	defer cancel()
+	client := productpb.NewProductInternalServiceClient(conn)
+	resp, err := client.GetCartSummary(ctx, &productpb.GetCartSummaryRequest{SkuId: uint64(skuID)})
+	if err != nil {
+		return struct {
+			Name         string
+			CategoryName string
+		}{Name: fmt.Sprintf("SKU-%d", skuID), CategoryName: "未分类"}
+	}
+	
+	categoryName := resp.GetCategoryName()
+	if categoryName == "" {
+		categoryName = "未分类"
 	}
 	return struct {
 		Name         string
 		CategoryName string
-	}{Name: resp.SpuName, CategoryName: resp.CategoryName}
+	}{Name: resp.GetSpuName(), CategoryName: categoryName}
 }

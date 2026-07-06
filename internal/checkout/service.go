@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"strings"
 
+	"GoShop/api/gen/productpb"
+	"GoShop/api/gen/promotionpb"
+	"GoShop/api/gen/userpb"
+	"GoShop/core"
 	"GoShop/internal/promotion"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -87,15 +90,21 @@ func (s Service) Calculate(userID uint, req PreviewRequest) (Preview, error) {
 		if item.Quantity <= 0 {
 			return Preview{}, fmt.Errorf("商品数量必须大于 0")
 		}
-		sku, err := serviceclient.GetProductSku(s.DB, item.SkuID)
+		ctx, cancel, conn, err := core.GetGRPCConn("product", s.DB)
 		if err != nil {
 			return Preview{}, fmt.Errorf("商品规格 ID %d 不存在或服务异常", item.SkuID)
 		}
-		origin := sku.Price * item.Quantity
+		client := productpb.NewProductInternalServiceClient(conn)
+		resp, err := client.GetSku(ctx, &productpb.GetSkuRequest{SkuId: uint64(item.SkuID)})
+		cancel()
+		if err != nil {
+			return Preview{}, fmt.Errorf("商品规格 ID %d 不存在或服务异常", item.SkuID)
+		}
+		origin := int(resp.GetPrice()) * item.Quantity
 		preview.Items = append(preview.Items, ItemPreview{
 			SkuID:         item.SkuID,
 			Quantity:      item.Quantity,
-			Price:         sku.Price,
+			Price:         int(resp.GetPrice()),
 			OriginAmount:  origin,
 			PayableAmount: origin,
 		})
@@ -159,23 +168,52 @@ func (s Service) Calculate(userID uint, req PreviewRequest) (Preview, error) {
 }
 
 func LoadAddressSnapshot(db *gorm.DB, userID, addressID uint) (AddressSnapshot, error) {
-	address, err := serviceclient.GetAddressSnapshot(db, userID, addressID)
-	return AddressSnapshot(address), err
+	ctx, cancel, conn, err := core.GetGRPCConn("user", db)
+	if err != nil {
+		return AddressSnapshot{}, err
+	}
+	defer cancel()
+	client := userpb.NewAddressServiceClient(conn)
+	resp, err := client.GetAddressSnapshot(ctx, &userpb.GetAddressSnapshotRequest{AddressId: uint64(addressID), UserId: uint64(userID)})
+	if err != nil {
+		return AddressSnapshot{}, err
+	}
+	return AddressSnapshot{
+		ID:            uint(resp.GetId()),
+		UserID:        uint(resp.GetUserId()),
+		ReceiverName:  resp.GetReceiverName(),
+		ReceiverPhone: resp.GetReceiverPhone(),
+		Province:      resp.GetProvince(),
+		City:          resp.GetCity(),
+		District:      resp.GetDistrict(),
+		DetailAddress: resp.GetDetailAddress(),
+		FullAddress:   resp.GetFullAddress(),
+	}, nil
 }
 
 func (s Service) couponCandidates(userID, selectedUserCouponID uint, subtotal int) []CouponCandidate {
-	promotionCandidates, err := serviceclient.ListCouponCandidates(s.DB, userID, selectedUserCouponID, subtotal)
+	ctx, cancel, conn, err := core.GetGRPCConn("promotion", s.DB)
+	if err != nil {
+		return nil
+	}
+	defer cancel()
+	client := promotionpb.NewPromotionInternalServiceClient(conn)
+	resp, err := client.ListCouponCandidates(ctx, &promotionpb.ListCouponCandidatesRequest{
+		UserId:               uint64(userID),
+		SelectedUserCouponId: uint64(selectedUserCouponID),
+		Subtotal:             int64(subtotal),
+	})
 	if err != nil {
 		return nil
 	}
 
-	candidates := make([]CouponCandidate, 0, len(promotionCandidates))
-	for _, candidate := range promotionCandidates {
+	candidates := make([]CouponCandidate, 0, len(resp.GetCandidates()))
+	for _, candidate := range resp.GetCandidates() {
 		candidates = append(candidates, CouponCandidate{
-			UserCouponID:   candidate.UserCouponID,
-			Available:      candidate.Available,
-			Reason:         candidate.Reason,
-			DiscountAmount: candidate.DiscountAmount,
+			UserCouponID:   uint(candidate.GetUserCouponId()),
+			Available:      candidate.GetAvailable(),
+			Reason:         candidate.GetReason(),
+			DiscountAmount: int(candidate.GetDiscountAmount()),
 		})
 	}
 	return candidates

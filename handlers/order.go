@@ -10,17 +10,19 @@ import (
 	"strings"
 	"time"
 
+	"GoShop/api/gen/orderpb"
+	"GoShop/api/gen/productpb"
 	"GoShop/core"
 	aftersalesvc "GoShop/internal/aftersale"
 	checkoutsvc "GoShop/internal/checkout"
 	ordersvc "GoShop/internal/order"
 	paymentsvc "GoShop/internal/payment"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 )
 
@@ -643,11 +645,21 @@ func StartReliableDelayQueueWorker(ctx context.Context) {
 
 // processCancelOrder 超时订单库事务处理
 func processCancelOrder(orderID string) error {
-	resp, err := serviceclient.CancelPendingOrder(core.DB, orderID, "支付超时自动取消并释放库存")
+	var canceled bool
+	ctx, cancel, conn, err := core.GetGRPCConn("order", core.DB)
+	if err == nil {
+		client := orderpb.NewOrderInternalServiceClient(conn)
+		if resp, err2 := client.CancelPendingOrder(ctx, &orderpb.CancelPendingOrderRequest{OrderId: orderID, Reason: "支付超时自动取消并释放库存"}); err2 == nil {
+			canceled = resp.GetCanceled()
+		} else {
+			err = err2
+		}
+		cancel()
+	}
 	if err != nil {
 		return err
 	}
-	if strings.HasPrefix(orderID, "SK-") && resp.Canceled && core.RedisClient != nil {
+	if strings.HasPrefix(orderID, "SK-") && canceled && core.RedisClient != nil {
 		restoreSeckillStock(context.Background(), orderID)
 	}
 	pushSystemLog(context.Background(), "WARN", fmt.Sprintf("Delay worker: Order %s EXPIRED. Cancelled and released reservations.", orderID))
@@ -714,7 +726,17 @@ func claimDelayTasks(ctx context.Context, sourceKey, processingKey string, now i
 }
 
 func sweepExpiredPendingOrders(ctx context.Context) {
-	orderIDs, err := serviceclient.ListExpiredPendingOrders(core.DB, 100)
+	var orderIDs []string
+	ctxGrpc, cancel, conn, err := core.GetGRPCConn("order", core.DB)
+	if err == nil {
+		client := orderpb.NewOrderInternalServiceClient(conn)
+		if resp, err2 := client.ListExpiredPendingOrders(ctxGrpc, &orderpb.ListExpiredPendingOrdersRequest{Limit: 100}); err2 == nil {
+			orderIDs = resp.GetOrderIds()
+		} else {
+			err = err2
+		}
+		cancel()
+	}
 	if err != nil {
 		log.Printf("[Worker] 超时订单兜底扫描失败: %v", err)
 		return
@@ -806,8 +828,23 @@ func Seckill(c *gin.Context) {
 	ctx := context.Background()
 	stockKey := seckillStockKey(req.SkuID)
 
-	skuInfo, err := serviceclient.GetProductSku(core.DB, req.SkuID)
-	if err != nil {
+	var skuInfo models.Sku
+	ctxGrpc, cancel, conn, err := core.GetGRPCConn("product", core.DB)
+	if err == nil {
+		client := productpb.NewProductInternalServiceClient(conn)
+		if resp, err2 := client.GetSku(ctxGrpc, &productpb.GetSkuRequest{SkuId: uint64(req.SkuID)}); err2 == nil {
+			skuInfo = models.Sku{
+				ID:    uint(resp.GetId()),
+				SpuID: uint(resp.GetSpuId()),
+				Title: resp.GetTitle(),
+				Price: int(resp.GetPrice()),
+			}
+		} else {
+			err = err2
+		}
+		cancel()
+	}
+	if err != nil || skuInfo.ID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "商品规格不存在"})
 		return
 	}
@@ -846,16 +883,25 @@ func Seckill(c *gin.Context) {
 	// 3. 生成订单并交给订单服务写入数据库
 	orderID := fmt.Sprintf("SK-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
 	payExpireAt := time.Now().Add(seckillPendingPaymentSeconds * time.Second)
-	if err := serviceclient.CreateSeckillOrder(core.DB, serviceclient.SeckillOrderRequest{
-		OrderID:     orderID,
-		UserID:      userID,
-		SkuID:       req.SkuID,
-		Price:       skuInfo.Price,
-		Quantity:    1,
-		PayExpireAt: payExpireAt,
-	}); err != nil {
+	var createErr error
+	ctxOrder, cancelOrder, connOrder, errOrder := core.GetGRPCConn("order", core.DB)
+	if errOrder == nil {
+		client := orderpb.NewOrderInternalServiceClient(connOrder)
+		_, createErr = client.CreateSeckillOrder(ctxOrder, &orderpb.CreateSeckillOrderRequest{
+			OrderId:     orderID,
+			UserId:      uint64(userID),
+			SkuId:       uint64(req.SkuID),
+			Price:       int64(skuInfo.Price),
+			Quantity:    1,
+			PayExpireAt: timestamppb.New(payExpireAt),
+		})
+		cancelOrder()
+	} else {
+		createErr = errOrder
+	}
+	if createErr != nil {
 		core.RedisClient.IncrBy(ctx, stockKey, 1)
-		internalError(c, "秒杀订单创建失败", "秒杀订单创建失败，请稍后重试", err)
+		internalError(c, "秒杀订单创建失败", "秒杀订单创建失败，请稍后重试", createErr)
 		return
 	}
 

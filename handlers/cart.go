@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	"GoShop/api/gen/productpb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -38,15 +38,24 @@ type cartProductSummary struct {
 }
 
 func fetchCartProductSummary(skuID uint) (cartProductSummary, error) {
-	summary, err := serviceclient.GetProductCartSummary(core.DB, skuID)
+	ctx, cancel, conn, err := core.GetGRPCConn("product", core.DB)
+	if err != nil {
+		return cartProductSummary{}, err
+	}
+	defer cancel()
+	client := productpb.NewProductInternalServiceClient(conn)
+	resp, err := client.GetCartSummary(ctx, &productpb.GetCartSummaryRequest{SkuId: uint64(skuID)})
+	if err != nil {
+		return cartProductSummary{}, err
+	}
 	return cartProductSummary{
-		SkuID:   summary.SkuID,
-		SpuID:   summary.SpuID,
-		SpuName: summary.SpuName,
-		SkuName: summary.SkuName,
-		Price:   summary.Price,
-		Image:   summary.Image,
-	}, err
+		SkuID:   uint(resp.GetSkuId()),
+		SpuID:   uint(resp.GetSpuId()),
+		SpuName: resp.GetSpuName(),
+		SkuName: resp.GetSkuName(),
+		Price:   int(resp.GetPrice()),
+		Image:   resp.GetImage(),
+	}, nil
 }
 
 // GetCart 获取当前用户的云端购物车

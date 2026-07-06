@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"GoShop/api/gen/orderpb"
+	"GoShop/core"
 	"GoShop/internal/outbox"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -323,8 +324,36 @@ func (s Service) markPaid(tx *gorm.DB, source orderPaymentSource, payment models
 }
 
 func loadOrderPaymentSource(tx *gorm.DB, userID uint, orderID string) (orderPaymentSource, error) {
-	source, err := serviceclient.GetOrderPaymentSource(tx, userID, orderID)
-	return orderPaymentSource(source), err
+	ctx, cancel, conn, err := core.GetGRPCConn("order", tx)
+	if err != nil {
+		return orderPaymentSource{}, err
+	}
+	defer cancel()
+	client := orderpb.NewOrderInternalServiceClient(conn)
+	resp, err := client.GetPaymentSource(ctx, &orderpb.GetPaymentSourceRequest{
+		UserId:  uint64(userID),
+		OrderId: orderID,
+	})
+	if err != nil {
+		return orderPaymentSource{}, err
+	}
+	if resp == nil {
+		return orderPaymentSource{}, fmt.Errorf("payment source empty")
+	}
+	var expireAt *time.Time
+	if resp.GetPayExpireAt() != nil {
+		t := resp.GetPayExpireAt().AsTime()
+		expireAt = &t
+	}
+	return orderPaymentSource{
+		OrderID:      resp.GetOrderId(),
+		UserID:       uint(resp.GetUserId()),
+		TotalAmount:  int(resp.GetTotalAmount()),
+		Status:       int(resp.GetStatus()),
+		PayStatus:    int(resp.GetPayStatus()),
+		UserCouponID: uint(resp.GetUserCouponId()),
+		PayExpireAt:  expireAt,
+	}, nil
 }
 
 func markPaidInSharedMonolithDB(tx *gorm.DB, source orderPaymentSource, payment models.PaymentOrder, event, remark string) error {

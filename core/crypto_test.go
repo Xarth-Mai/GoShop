@@ -1,6 +1,7 @@
 package core
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func TestTokenLifecycle(t *testing.T) {
 		t.Fatalf("Failed to generate expired token: %v", err)
 	}
 	_, err = ParseAndVerifyToken(expiredToken, "access")
-	if err == nil || err.Error() != "token has expired" {
+	if err == nil || !strings.Contains(err.Error(), "token is expired") {
 		t.Errorf("Expected token expiration error, got: %v", err)
 	}
 }
@@ -81,7 +82,7 @@ func TestTokenSignatureTampering(t *testing.T) {
 	// 2. 模拟篡改签名
 	tamperedToken := token + "added_garbage"
 	_, err = ParseAndVerifyToken(tamperedToken, "access")
-	if err == nil || err.Error() != "invalid token signature" {
+	if err == nil || (!strings.Contains(err.Error(), "signature is invalid") && !strings.Contains(err.Error(), "token signature is invalid")) {
 		t.Errorf("Expected invalid signature error, got: %v", err)
 	}
 }

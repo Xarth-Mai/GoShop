@@ -4,9 +4,10 @@ import (
 	"fmt"
 	"time"
 
+	"GoShop/api/gen/orderpb"
+	"GoShop/core"
 	"GoShop/internal/outbox"
 	"GoShop/internal/payment"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"gorm.io/gorm"
@@ -416,21 +417,41 @@ func appendStateLog(tx *gorm.DB, orderID string, fromStatus, toStatus int, opera
 }
 
 func loadOrderRefundSource(tx *gorm.DB, userID uint, orderID string) (orderRefundSource, error) {
-	source, err := serviceclient.GetOrderRefundSource(tx, userID, orderID)
+	ctx, cancel, conn, err := core.GetGRPCConn("order", tx)
 	if err != nil {
 		return orderRefundSource{}, err
 	}
-	items := make([]orderRefundItem, 0, len(source.Items))
-	for _, item := range source.Items {
-		items = append(items, orderRefundItem(item))
+	defer cancel()
+	client := orderpb.NewOrderInternalServiceClient(conn)
+	resp, err := client.GetRefundSource(ctx, &orderpb.GetRefundSourceRequest{
+		UserId:  uint64(userID),
+		OrderId: orderID,
+	})
+	if err != nil {
+		return orderRefundSource{}, err
+	}
+	if resp == nil {
+		return orderRefundSource{}, fmt.Errorf("refund source empty")
+	}
+	items := make([]orderRefundItem, 0, len(resp.GetItems()))
+	for _, item := range resp.GetItems() {
+		items = append(items, orderRefundItem{
+			OrderItemID:      uint(item.GetOrderItemId()),
+			SkuID:            uint(item.GetSkuId()),
+			Quantity:         int(item.GetQuantity()),
+			PayableAmount:    int(item.GetPayableAmount()),
+			RefundedAmount:   int(item.GetRefundedAmount()),
+			RefundableQty:    int(item.GetRefundableQuantity()),
+			RefundableAmount: int(item.GetRefundableAmount()),
+		})
 	}
 	return orderRefundSource{
-		OrderID:         source.OrderID,
-		UserID:          source.UserID,
-		TotalAmount:     source.TotalAmount,
-		Status:          source.Status,
-		PayStatus:       source.PayStatus,
-		AfterSaleStatus: source.AfterSaleStatus,
+		OrderID:         resp.GetOrderId(),
+		UserID:          uint(resp.GetUserId()),
+		TotalAmount:     int(resp.GetTotalAmount()),
+		Status:          int(resp.GetStatus()),
+		PayStatus:       int(resp.GetPayStatus()),
+		AfterSaleStatus: int(resp.GetAfterSaleStatus()),
 		Items:           items,
 	}, nil
 }

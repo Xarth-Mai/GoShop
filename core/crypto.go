@@ -1,23 +1,15 @@
 package core
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"GoShop/config"
 	"GoShop/models"
-)
 
-// ==========================================
-// 原生 JWT (HMAC-SHA256 Token) 实现
-// ==========================================
+	"github.com/golang-jwt/jwt/v5"
+)
 
 type TokenPayload struct {
 	UserID    uint   `json:"userId"`
@@ -25,6 +17,14 @@ type TokenPayload struct {
 	Role      string `json:"role"`
 	Exp       int64  `json:"exp"`
 	TokenType string `json:"type"` // "access" 或 "refresh"
+}
+
+type customClaims struct {
+	UserID    uint   `json:"userId"`
+	Username  string `json:"username"`
+	Role      string `json:"role"`
+	TokenType string `json:"type"`
+	jwt.RegisteredClaims
 }
 
 // GenerateToken 签发 Token (Access 或 Refresh)
@@ -42,76 +42,59 @@ func GenerateTokenWithRole(userID uint, username, role string, duration time.Dur
 		role = models.UserRoleUser
 	}
 
-	payload := TokenPayload{
+	claims := customClaims{
 		UserID:    userID,
 		Username:  username,
 		Role:      role,
-		Exp:       time.Now().Add(duration).Unix(),
 		TokenType: tokenType,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(duration)),
+		},
 	}
 
-	payloadBytes, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-
-	payloadBase64 := base64.RawURLEncoding.EncodeToString(payloadBytes)
-
-	// 计算 HMAC 签名
-	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte(payloadBase64))
-	signature := hex.EncodeToString(h.Sum(nil))
-
-	tokenStr := payloadBase64 + "." + signature
-	return tokenStr, nil
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString([]byte(secret))
 }
 
 // ParseAndVerifyToken 校验并解析 Token
 func ParseAndVerifyToken(tokenStr string, expectedType string) (*TokenPayload, error) {
-	parts := strings.Split(tokenStr, ".")
-	if len(parts) != 2 {
-		return nil, errors.New("invalid token format")
-	}
-
-	payloadBase64, clientSignature := parts[0], parts[1]
-
 	secret := "goshop_jwt_hmac_secret"
 	if config.GlobalConfig != nil && config.GlobalConfig.JWT.Secret != "" {
 		secret = config.GlobalConfig.JWT.Secret
 	}
 
-	// 重新计算 HMAC 并校验签名
-	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte(payloadBase64))
-	serverSignature := hex.EncodeToString(h.Sum(nil))
+	token, err := jwt.ParseWithClaims(tokenStr, &customClaims{}, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return []byte(secret), nil
+	})
 
-	if !hmac.Equal([]byte(clientSignature), []byte(serverSignature)) {
-		return nil, errors.New("invalid token signature")
-	}
-
-	// 解析 payload
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(payloadBase64)
 	if err != nil {
-		return nil, errors.New("failed to decode token payload")
+		return nil, err
 	}
 
-	var payload TokenPayload
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
-		return nil, errors.New("failed to unmarshal token payload")
-	}
-	if payload.Role == "" {
-		payload.Role = models.UserRoleUser
+	if claims, ok := token.Claims.(*customClaims); ok && token.Valid {
+		if claims.TokenType != expectedType {
+			return nil, fmt.Errorf("invalid token type: expected %s, got %s", expectedType, claims.TokenType)
+		}
+		
+		var exp int64
+		if claims.ExpiresAt != nil {
+			exp = claims.ExpiresAt.Unix()
+		}
+		if claims.Role == "" {
+			claims.Role = models.UserRoleUser
+		}
+		
+		return &TokenPayload{
+			UserID:    claims.UserID,
+			Username:  claims.Username,
+			Role:      claims.Role,
+			Exp:       exp,
+			TokenType: claims.TokenType,
+		}, nil
 	}
 
-	// 校验有效期
-	if time.Now().Unix() > payload.Exp {
-		return nil, errors.New("token has expired")
-	}
-
-	// 校验 Token 类型
-	if payload.TokenType != expectedType {
-		return nil, fmt.Errorf("invalid token type: expected %s, got %s", expectedType, payload.TokenType)
-	}
-
-	return &payload, nil
+	return nil, errors.New("invalid token claims")
 }

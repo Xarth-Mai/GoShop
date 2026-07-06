@@ -86,3 +86,7 @@ ON CONFLICT (id) DO UPDATE SET
   price = EXCLUDED.price,
   stock = EXCLUDED.stock,
   sales_volume = EXCLUDED.sales_volume;
+
+SELECT setval(pg_get_serial_sequence('categories', 'id'), COALESCE((SELECT MAX(id) FROM categories), 1), true);
+SELECT setval(pg_get_serial_sequence('spus', 'id'), COALESCE((SELECT MAX(id) FROM spus), 1), true);
+SELECT setval(pg_get_serial_sequence('skus', 'id'), COALESCE((SELECT MAX(id) FROM skus), 1), true);

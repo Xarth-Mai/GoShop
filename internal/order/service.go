@@ -4,10 +4,15 @@ import (
 	"fmt"
 	"time"
 
+	"GoShop/api/gen/aftersalepb"
+	"GoShop/api/gen/cartpb"
+	"GoShop/api/gen/inventorypb"
+	"GoShop/api/gen/paymentpb"
+	"GoShop/api/gen/productpb"
+	"GoShop/api/gen/promotionpb"
 	"GoShop/core"
 	"GoShop/internal/checkout"
 	"GoShop/internal/outbox"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"go.uber.org/zap"
@@ -62,9 +67,9 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 
 	orderID := fmt.Sprintf("GS-%d-%d", time.Now().Unix(), time.Now().Nanosecond()%1000)
 	payExpireAt := time.Now().Add(PendingPaymentTTL)
-	items := make([]serviceclient.ReserveStockItem, 0, len(preview.Items))
+	items := make([]*inventorypb.ReserveItem, 0, len(preview.Items))
 	for _, item := range preview.Items {
-		items = append(items, serviceclient.ReserveStockItem{SkuID: item.SkuID, Qty: item.Quantity})
+		items = append(items, &inventorypb.ReserveItem{SkuId: uint64(item.SkuID), Qty: int32(item.Quantity)})
 	}
 
 	orderItems := make([]models.OrderItem, 0, len(preview.Items))
@@ -80,7 +85,18 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 	}
 
 	if req.UserCouponID > 0 && preview.SelectedUserCouponID > 0 {
-		discountAmount, err := serviceclient.LockCoupon(s.DB, userID, req.UserCouponID, orderID, preview.GoodsOriginAmount)
+		var discountAmount int
+		ctx, cancel, conn, err := core.GetGRPCConn("promotion", s.DB)
+		if err == nil {
+			client := promotionpb.NewPromotionInternalServiceClient(conn)
+			resp, err2 := client.LockCoupon(ctx, &promotionpb.LockCouponRequest{UserId: uint64(userID), UserCouponId: uint64(req.UserCouponID), OrderId: orderID, Subtotal: int64(preview.GoodsOriginAmount)})
+			if err2 != nil {
+				err = err2
+			} else {
+				discountAmount = int(resp.GetDiscountAmount())
+			}
+			cancel()
+		}
 		if err != nil {
 			return result, err
 		}
@@ -90,7 +106,16 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 		}
 	}
 
-	if err := serviceclient.ReserveStock(s.DB, orderID, userID, items); err != nil {
+	var reserveErr error
+	ctxInv, cancelInv, connInv, errInv := core.GetGRPCConn("inventory", s.DB)
+	if errInv == nil {
+		client := inventorypb.NewInventoryInternalServiceClient(connInv)
+		_, reserveErr = client.ReserveStock(ctxInv, &inventorypb.ReserveStockRequest{OrderId: orderID, UserId: uint64(userID), Items: items})
+		cancelInv()
+	} else {
+		reserveErr = errInv
+	}
+	if reserveErr != nil {
 		if preview.SelectedUserCouponID > 0 {
 			releaseCouponAfterCreateFailure(s.DB, preview.SelectedUserCouponID, orderID)
 		}
@@ -171,7 +196,18 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 		skuIDs = append(skuIDs, item.SkuID)
 	}
 	if len(skuIDs) > 0 {
-		if err := serviceclient.ClearCartItems(s.DB, userID, skuIDs); err != nil {
+		ctx, cancel, conn, err := core.GetGRPCConn("cart", s.DB)
+		if err == nil {
+			client := cartpb.NewCartInternalServiceClient(conn)
+			skuID64s := make([]uint64, 0, len(skuIDs))
+			for _, id := range skuIDs {
+				skuID64s = append(skuID64s, uint64(id))
+			}
+			if _, err := client.ClearItems(ctx, &cartpb.ClearItemsRequest{UserId: uint64(userID), SkuIds: skuID64s}); err != nil {
+				core.Logger.Warn("清理购物车失败", zap.Uint("userId", userID), zap.Error(err))
+			}
+			cancel()
+		} else {
 			core.Logger.Warn("清理购物车失败", zap.Uint("userId", userID), zap.Error(err))
 		}
 	}
@@ -181,13 +217,23 @@ func (s Service) CreateOrder(userID uint, req CreateRequest) (CreateResult, erro
 }
 
 func releaseCouponAfterCreateFailure(db *gorm.DB, userCouponID uint, orderID string) {
-	if err := serviceclient.ReleaseCouponLock(db, userCouponID, orderID); err != nil {
+	ctx, cancel, conn, err := core.GetGRPCConn("promotion", db)
+	if err == nil {
+		client := promotionpb.NewPromotionInternalServiceClient(conn)
+		_, _ = client.ReleaseCoupon(ctx, &promotionpb.ReleaseCouponRequest{UserCouponId: uint64(userCouponID), OrderId: orderID})
+		cancel()
+	} else {
 		core.Logger.Warn("订单创建失败后释放优惠券失败", zap.Uint("userCouponId", userCouponID), zap.String("orderId", orderID), zap.Error(err))
 	}
 }
 
 func releaseStockAfterCreateFailure(db *gorm.DB, orderID string) {
-	if err := serviceclient.ReleaseStock(db, orderID); err != nil {
+	ctx, cancel, conn, err := core.GetGRPCConn("inventory", db)
+	if err == nil {
+		client := inventorypb.NewInventoryInternalServiceClient(conn)
+		_, _ = client.ReleaseStock(ctx, &inventorypb.ReleaseStockRequest{OrderId: orderID})
+		cancel()
+	} else {
 		core.Logger.Warn("订单创建失败后释放库存失败", zap.String("orderId", orderID), zap.Error(err))
 	}
 }
@@ -230,21 +276,50 @@ func (s Service) GetOrderDetail(userID uint, orderID string) (Detail, error) {
 		return detail, err
 	}
 
-	if paymentOrder, err := serviceclient.GetPaymentByOrder(s.DB, orderID); err == nil {
-		detail.PaymentOrder = &paymentOrder
+	ctxPay, cancelPay, connPay, errPay := core.GetGRPCConn("payment", s.DB)
+	if errPay == nil {
+		client := paymentpb.NewPaymentInternalServiceClient(connPay)
+		if po, err := client.GetPaymentByOrder(ctxPay, &paymentpb.GetPaymentByOrderRequest{OrderId: orderID}); err == nil && po != nil {
+			paymentOrder := core.PaymentOrderFromProto(po)
+			detail.PaymentOrder = &paymentOrder
+		}
+		cancelPay()
 	}
 
-	if afterSaleResult, err := serviceclient.GetAfterSalesByOrder(s.DB, orderID); err == nil {
-		detail.AfterSales = afterSaleResult.AfterSales
-		detail.RefundOrders = afterSaleResult.RefundOrders
+	ctxAfter, cancelAfter, connAfter, errAfter := core.GetGRPCConn("aftersale", s.DB)
+	if errAfter == nil {
+		client := aftersalepb.NewAfterSaleInternalServiceClient(connAfter)
+		if resp, err := client.GetAfterSalesByOrder(ctxAfter, &aftersalepb.GetAfterSalesByOrderRequest{OrderId: orderID}); err == nil {
+			for _, as := range resp.GetAfterSales() {
+				detail.AfterSales = append(detail.AfterSales, core.AfterSaleOrderFromProto(as))
+			}
+			for _, r := range resp.GetRefundOrders() {
+				detail.RefundOrders = append(detail.RefundOrders, core.RefundOrderFromProto(r))
+			}
+		}
+		cancelAfter()
 	}
 
-	if reservations, err := serviceclient.ListInventoryReservations(s.DB, orderID); err == nil {
-		detail.Reservations = reservations
+	ctxInv, cancelInv, connInv, errInv := core.GetGRPCConn("inventory", s.DB)
+	if errInv == nil {
+		client := inventorypb.NewInventoryInternalServiceClient(connInv)
+		if resp, err := client.ListReservations(ctxInv, &inventorypb.ListReservationsRequest{OrderId: orderID}); err == nil {
+			for _, r := range resp.GetReservations() {
+				detail.Reservations = append(detail.Reservations, core.InventoryReservationFromProto(r))
+			}
+		}
+		cancelInv()
 	}
 
-	if reviews, err := serviceclient.ListReviewsByOrder(s.DB, orderID, userID); err == nil {
-		detail.Reviews = reviews
+	ctxProd, cancelProd, connProd, errProd := core.GetGRPCConn("product", s.DB)
+	if errProd == nil {
+		client := productpb.NewProductInternalServiceClient(connProd)
+		if resp, err := client.ListReviewsByOrder(ctxProd, &productpb.ListReviewsByOrderRequest{OrderId: orderID, UserId: uint64(userID)}); err == nil {
+			for _, r := range resp.GetReviews() {
+				detail.Reviews = append(detail.Reviews, core.ProductReviewFromProto(r))
+			}
+		}
+		cancelProd()
 	}
 
 	return detail, nil
@@ -268,8 +343,16 @@ func enrichItemsWithCache(db *gorm.DB, items []models.OrderItem, cache map[uint]
 			items[i].Sku = sku
 			continue
 		}
-		sku, err := serviceclient.GetProductSku(db, skuID)
-		if err != nil {
+		var sku models.Sku
+		ctx, cancel, conn, err := core.GetGRPCConn("product", db)
+		if err == nil {
+			client := productpb.NewProductInternalServiceClient(conn)
+			if resp, err := client.GetSku(ctx, &productpb.GetSkuRequest{SkuId: uint64(skuID)}); err == nil {
+				sku = core.SkuFromProto(resp)
+			}
+			cancel()
+		}
+		if sku.ID == 0 {
 			continue
 		}
 		cache[skuID] = sku

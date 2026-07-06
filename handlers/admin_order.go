@@ -5,8 +5,10 @@ import (
 	"strconv"
 	"time"
 
+	"GoShop/api/gen/aftersalepb"
+	"GoShop/api/gen/paymentpb"
+	"GoShop/api/gen/productpb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -96,8 +98,13 @@ func AdminGetOrderDetail(c *gin.Context) {
 	// Enrich items with SKU details
 	var enrichItems []models.OrderItem
 	for _, item := range order.Items {
-		if sku, err := serviceclient.GetProductSku(core.DB, item.SkuID); err == nil {
-			item.Sku = sku
+		ctx, cancel, conn, err := core.GetGRPCConn("product", core.DB)
+		if err == nil {
+			client := productpb.NewProductInternalServiceClient(conn)
+			if resp, err := client.GetSku(ctx, &productpb.GetSkuRequest{SkuId: uint64(item.SkuID)}); err == nil {
+				item.Sku = core.SkuFromProto(resp)
+			}
+			cancel()
 		}
 		enrichItems = append(enrichItems, item)
 	}
@@ -109,16 +116,31 @@ func AdminGetOrderDetail(c *gin.Context) {
 
 	// Load payment order if any
 	var paymentOrderPtr *models.PaymentOrder
-	if paymentOrder, err := serviceclient.GetPaymentByOrder(core.DB, orderID); err == nil {
-		paymentOrderPtr = &paymentOrder
+	ctxPay, cancelPay, connPay, errPay := core.GetGRPCConn("payment", core.DB)
+	if errPay == nil {
+		client := paymentpb.NewPaymentInternalServiceClient(connPay)
+		if po, err := client.GetPaymentByOrder(ctxPay, &paymentpb.GetPaymentByOrderRequest{OrderId: orderID}); err == nil && po != nil {
+			paymentOrder := core.PaymentOrderFromProto(po)
+			paymentOrderPtr = &paymentOrder
+		}
+		cancelPay()
 	}
 
 	// Load aftersale orders if any
 	var afterSales []models.AfterSaleOrder
 	var refundOrders []models.RefundOrder
-	if afterSaleResult, err := serviceclient.GetAfterSalesByOrder(core.DB, orderID); err == nil {
-		afterSales = afterSaleResult.AfterSales
-		refundOrders = afterSaleResult.RefundOrders
+	ctxAfter, cancelAfter, connAfter, errAfter := core.GetGRPCConn("aftersale", core.DB)
+	if errAfter == nil {
+		client := aftersalepb.NewAfterSaleInternalServiceClient(connAfter)
+		if resp, err := client.GetAfterSalesByOrder(ctxAfter, &aftersalepb.GetAfterSalesByOrderRequest{OrderId: orderID}); err == nil {
+			for _, as := range resp.GetAfterSales() {
+				afterSales = append(afterSales, core.AfterSaleOrderFromProto(as))
+			}
+			for _, r := range resp.GetRefundOrders() {
+				refundOrders = append(refundOrders, core.RefundOrderFromProto(r))
+			}
+		}
+		cancelAfter()
 	}
 
 	c.JSON(http.StatusOK, gin.H{

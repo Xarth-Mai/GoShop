@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"GoShop/api/gen/orderpb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -100,7 +100,21 @@ func CreateReview(c *gin.Context) {
 }
 
 func checkReviewEligibility(orderID string, userID, skuID uint) (bool, error) {
-	return serviceclient.GetReviewEligibility(core.DB, orderID, userID, skuID)
+	ctx, cancel, conn, err := core.GetGRPCConn("order", core.DB)
+	if err != nil {
+		return false, err
+	}
+	defer cancel()
+	client := orderpb.NewOrderInternalServiceClient(conn)
+	resp, err := client.GetReviewEligibility(ctx, &orderpb.GetReviewEligibilityRequest{
+		OrderId: orderID,
+		UserId:  uint64(userID),
+		SkuId:   uint64(skuID),
+	})
+	if err != nil {
+		return false, err
+	}
+	return resp.GetEligible(), nil
 }
 
 // GetProductReviews 公开获取商品评价列表

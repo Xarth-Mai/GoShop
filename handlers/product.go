@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"unicode"
 
+	"GoShop/api/gen/inventorypb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -173,8 +173,13 @@ func GetProduct(c *gin.Context) {
 	}
 
 	for i := range product.Skus {
-		if stockResp, err := serviceclient.GetSkuInventory(core.ReplicaDB, product.Skus[i].ID); err == nil {
-			product.Skus[i].Stock = stockResp.Available
+		ctx, cancel, conn, err := core.GetGRPCConn("inventory", core.ReplicaDB)
+		if err == nil {
+			client := inventorypb.NewInventoryInternalServiceClient(conn)
+			if stockResp, err := client.GetSkuInventory(ctx, &inventorypb.GetSkuInventoryRequest{SkuId: uint64(product.Skus[i].ID)}); err == nil {
+				product.Skus[i].Stock = int(stockResp.GetAvailable())
+			}
+			cancel()
 		}
 	}
 

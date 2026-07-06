@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"GoShop/api/gen/aftersalepb"
 	"GoShop/core"
-	"GoShop/internal/serviceclient"
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
@@ -99,7 +99,22 @@ func AdminGetReconciliationRecords(c *gin.Context) {
 	}
 
 	// 2. 跨微服务调取退款单
-	refunds, aftersalesErr := serviceclient.ListAllRefunds(core.DB)
+	ctx, cancel, conn, err := core.GetGRPCConn("aftersale", core.DB)
+	var refunds []models.RefundOrder
+	var aftersalesErr error
+	if err == nil {
+		client := aftersalepb.NewAfterSaleInternalServiceClient(conn)
+		if resp, err := client.ListAllRefunds(ctx, &aftersalepb.ListAllRefundsRequest{}); err == nil {
+			for _, r := range resp.GetRefundOrders() {
+				refunds = append(refunds, core.RefundOrderFromProto(r))
+			}
+		} else {
+			aftersalesErr = err
+		}
+		cancel()
+	} else {
+		aftersalesErr = err
+	}
 	if aftersalesErr != nil {
 		internalError(c, "查询退款单失败", "查询退款单失败，请稍后重试", aftersalesErr)
 		return
