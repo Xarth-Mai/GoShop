@@ -66,7 +66,7 @@ func AdminGetOrders(c *gin.Context) {
 	var orders []models.Order
 	offset := (page - 1) * pageSize
 	if err := query.Preload("Items").Order("created_at desc").Offset(offset).Limit(pageSize).Find(&orders).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取订单列表失败: " + err.Error()})
+		internalError(c, "后台获取订单列表失败", "获取订单列表失败，请稍后重试", err)
 		return
 	}
 

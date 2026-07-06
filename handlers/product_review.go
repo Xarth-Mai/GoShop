@@ -38,7 +38,7 @@ func CreateReview(c *gin.Context) {
 
 	var req CreateReviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "创建评价参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -50,7 +50,7 @@ func CreateReview(c *gin.Context) {
 	// 1. 跨服务校验该订单是否属于该用户且已完成、包含该商品
 	eligible, err := checkReviewEligibility(req.OrderID, userID, req.SkuID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "校验订单购买资格失败: " + err.Error()})
+		internalError(c, "校验订单购买资格失败", "校验订单购买资格失败，请稍后重试", err)
 		return
 	}
 	if !eligible {
@@ -92,7 +92,7 @@ func CreateReview(c *gin.Context) {
 	}
 
 	if err := core.DB.Create(&review).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "创建评价失败: " + err.Error()})
+		internalError(c, "创建评价失败", "创建评价失败，请稍后重试", err)
 		return
 	}
 
@@ -142,7 +142,7 @@ func GetProductReviews(c *gin.Context) {
 	var reviews []models.ProductReview
 	offset := (page - 1) * pageSize
 	if err := core.ReplicaDB.Where("spu_id = ? AND status = 1", spuID).Order("created_at desc").Offset(offset).Limit(pageSize).Find(&reviews).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取评价失败: " + err.Error()})
+		internalError(c, "获取商品评价失败", "获取评价失败，请稍后重试", err)
 		return
 	}
 
@@ -185,7 +185,7 @@ func AdminGetReviews(c *gin.Context) {
 	var reviews []models.ProductReview
 	offset := (page - 1) * pageSize
 	if err := core.DB.Order("created_at desc").Offset(offset).Limit(pageSize).Find(&reviews).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取评价列表失败: " + err.Error()})
+		internalError(c, "后台获取评价列表失败", "获取评价列表失败，请稍后重试", err)
 		return
 	}
 
@@ -225,7 +225,7 @@ func AdminDeleteReview(c *gin.Context) {
 
 	// 软删除
 	if err := core.DB.Model(&review).Update("status", 2).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "屏蔽评价失败: " + err.Error()})
+		internalError(c, "屏蔽评价失败", "屏蔽评价失败，请稍后重试", err)
 		return
 	}
 
@@ -248,7 +248,7 @@ func AdminUpdateReviewStatus(c *gin.Context) {
 		Status int `json:"status"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "更新评价状态参数解析失败", "参数解析失败", err)
 		return
 	}
 	if req.Status != 1 && req.Status != 2 {
@@ -262,7 +262,7 @@ func AdminUpdateReviewStatus(c *gin.Context) {
 		return
 	}
 	if err := core.DB.Model(&review).Update("status", req.Status).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新评价状态失败: " + err.Error()})
+		internalError(c, "更新评价状态失败", "更新评价状态失败，请稍后重试", err)
 		return
 	}
 

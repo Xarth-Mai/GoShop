@@ -57,3 +57,6 @@ ON CONFLICT (id) DO UPDATE SET
   district = EXCLUDED.district,
   detail_address = EXCLUDED.detail_address,
   is_default = EXCLUDED.is_default;
+
+SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1), true);
+SELECT setval(pg_get_serial_sequence('addresses', 'id'), COALESCE((SELECT MAX(id) FROM addresses), 1), true);

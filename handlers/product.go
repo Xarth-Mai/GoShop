@@ -25,7 +25,7 @@ func GetCategories(c *gin.Context) {
 		return
 	}
 	if err := core.ReplicaDB.Order("sort_order asc").Find(&categories).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		internalError(c, "获取商品分类失败", "获取商品分类失败，请稍后重试", err)
 		return
 	}
 	c.JSON(http.StatusOK, categories)
@@ -53,7 +53,7 @@ func GetCategoriesTree(c *gin.Context) {
 
 	var categories []models.Category
 	if err := core.ReplicaDB.Order("sort_order asc").Find(&categories).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		internalError(c, "获取商品分类树失败", "获取商品分类失败，请稍后重试", err)
 		return
 	}
 
@@ -135,7 +135,7 @@ func GetProducts(c *gin.Context) {
 	var products []models.Spu
 	offset := (page - 1) * pageSize
 	if err := query.Offset(offset).Limit(pageSize).Find(&products).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+		internalError(c, "获取商品列表失败", "获取商品列表失败，请稍后重试", err)
 		return
 	}
 

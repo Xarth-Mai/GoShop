@@ -490,7 +490,9 @@ onUnmounted(() => {
       v-if="showConfirmModal"
       ref="confirmModalRef"
       title="确认收货"
-      confirmText="确认收货"
+      confirm-text="确认收货"
+      :actions="true"
+      :loading="isConfirming"
       @confirm="executeConfirmReceive"
       @cancel="showConfirmModal = false"
     >

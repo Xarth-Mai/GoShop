@@ -9,6 +9,7 @@ import (
 	"GoShop/models"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -85,7 +86,10 @@ func Register(c *gin.Context) {
 	}
 
 	if err := core.DB.Create(&user).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "用户注册失败: " + err.Error()})
+		if core.Logger != nil {
+			core.Logger.Warn("用户注册失败", zap.String("username", req.Username), zap.Error(err))
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "用户注册失败，请稍后重试"})
 		return
 	}
 
@@ -170,7 +174,8 @@ func Refresh(c *gin.Context) {
 
 	payload, err := core.ParseAndVerifyToken(req.RefreshToken, "refresh")
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "刷新凭证无效或已过期: " + err.Error()})
+		logHandlerError("刷新凭证校验失败", err)
+		c.JSON(http.StatusUnauthorized, gin.H{"message": "刷新凭证无效或已过期"})
 		return
 	}
 	if core.DB == nil {
@@ -246,7 +251,7 @@ func UpdateProfile(c *gin.Context) {
 
 	var req UpdateProfileReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "更新个人信息参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -269,7 +274,7 @@ func UpdateProfile(c *gin.Context) {
 	}
 
 	if err := core.DB.Model(&user).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新个人信息失败: " + err.Error()})
+		internalError(c, "更新个人信息失败", "更新个人信息失败，请稍后重试", err)
 		return
 	}
 

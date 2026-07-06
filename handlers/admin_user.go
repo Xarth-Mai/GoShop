@@ -53,14 +53,14 @@ func AdminGetUsers(c *gin.Context) {
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "统计用户失败: " + err.Error()})
+		internalError(c, "统计用户失败", "统计用户失败，请稍后重试", err)
 		return
 	}
 
 	var users []models.User
 	offset := (page - 1) * pageSize
 	if err := query.Order("id desc").Offset(offset).Limit(pageSize).Find(&users).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取用户列表失败: " + err.Error()})
+		internalError(c, "获取用户列表失败", "获取用户列表失败，请稍后重试", err)
 		return
 	}
 
@@ -70,7 +70,7 @@ func AdminGetUsers(c *gin.Context) {
 		var orderCount int64
 		if hasOrderTable {
 			if err := db.Model(&models.Order{}).Where("user_id = ?", u.ID).Count(&orderCount).Error; err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"message": "统计用户订单失败: " + err.Error()})
+				internalError(c, "统计用户订单失败", "统计用户订单失败，请稍后重试", err)
 				return
 			}
 		}
@@ -110,7 +110,7 @@ func AdminUpdateUserStatus(c *gin.Context) {
 		Status int `json:"status"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "更新用户状态参数解析失败", "参数解析失败", err)
 		return
 	}
 	if req.Status != 1 && req.Status != 2 {
@@ -124,7 +124,7 @@ func AdminUpdateUserStatus(c *gin.Context) {
 		return
 	}
 	if err := core.DB.Model(&user).Update("status", req.Status).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新用户状态失败: " + err.Error()})
+		internalError(c, "更新用户状态失败", "更新用户状态失败，请稍后重试", err)
 		return
 	}
 

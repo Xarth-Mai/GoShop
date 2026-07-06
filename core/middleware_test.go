@@ -92,7 +92,7 @@ func TestRequestIDMiddleware(t *testing.T) {
 	})
 }
 
-func TestAuthMiddlewareRejectsFrozenUser(t *testing.T) {
+func TestAuthMiddlewareAcceptsTokenWithoutLocalUserRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -104,24 +104,25 @@ func TestAuthMiddlewareRejectsFrozenUser(t *testing.T) {
 	DB = db
 	ReplicaDB = db
 
-	user := models.User{Username: "frozen_api_user", Status: 2, Role: models.UserRoleUser}
-	if err := db.Create(&user).Error; err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
-	token, err := GenerateTokenWithRole(user.ID, user.Username, user.Role, time.Hour, "access")
+	token, err := GenerateTokenWithRole(99, "split_service_user", models.UserRoleUser, time.Hour, "access")
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}
 
 	r := gin.New()
 	r.Use(AuthMiddleware())
-	r.GET("/api/protected", func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.GET("/api/protected", func(c *gin.Context) {
+		if got := c.GetString("username"); got != "split_service_user" {
+			t.Fatalf("username=%q", got)
+		}
+		c.Status(http.StatusOK)
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/protected", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d: %s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 }

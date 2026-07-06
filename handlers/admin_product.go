@@ -37,7 +37,7 @@ func AdminGetProducts(c *gin.Context) {
 	var products []models.Spu
 	offset := (page - 1) * pageSize
 	if err := core.DB.Preload("Skus").Order("id desc").Offset(offset).Limit(pageSize).Find(&products).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取商品失败: " + err.Error()})
+		internalError(c, "后台获取商品失败", "获取商品失败，请稍后重试", err)
 		return
 	}
 
@@ -58,7 +58,7 @@ func AdminCreateProduct(c *gin.Context) {
 
 	var spu models.Spu
 	if err := c.ShouldBindJSON(&spu); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "创建商品参数解析失败", "参数解析失败", err)
 		return
 	}
 	if msg := validateAdminSpu(spu); msg != "" {
@@ -79,7 +79,7 @@ func AdminCreateProduct(c *gin.Context) {
 	if err := core.DB.Transaction(func(tx *gorm.DB) error {
 		return tx.Create(&spu).Error
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "创建商品失败: " + err.Error()})
+		internalError(c, "创建商品失败", "创建商品失败，请稍后重试", err)
 		return
 	}
 
@@ -102,7 +102,7 @@ func AdminUpdateProduct(c *gin.Context) {
 
 	var req models.Spu
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "更新商品参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -123,7 +123,7 @@ func AdminUpdateProduct(c *gin.Context) {
 	}
 
 	if err := core.DB.Model(&spu).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新商品失败: " + err.Error()})
+		internalError(c, "更新商品失败", "更新商品失败，请稍后重试", err)
 		return
 	}
 
@@ -148,7 +148,7 @@ func AdminToggleProductStatus(c *gin.Context) {
 		Status int `json:"status" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "切换商品状态参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -159,7 +159,7 @@ func AdminToggleProductStatus(c *gin.Context) {
 	}
 
 	if err := core.DB.Model(&spu).Update("status", req.Status).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "切换商品状态失败: " + err.Error()})
+		internalError(c, "切换商品状态失败", "切换商品状态失败，请稍后重试", err)
 		return
 	}
 
@@ -182,7 +182,7 @@ func AdminAddSku(c *gin.Context) {
 
 	var sku models.Sku
 	if err := c.ShouldBindJSON(&sku); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "新增规格参数解析失败", "参数解析失败", err)
 		return
 	}
 	sku.SpuID = uint(spuID)
@@ -192,7 +192,7 @@ func AdminAddSku(c *gin.Context) {
 	}
 
 	if err := core.DB.Create(&sku).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "新增规格失败: " + err.Error()})
+		internalError(c, "新增规格失败", "新增规格失败，请稍后重试", err)
 		return
 	}
 
@@ -215,7 +215,7 @@ func AdminUpdateSku(c *gin.Context) {
 
 	var req models.Sku
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "更新规格参数解析失败", "参数解析失败", err)
 		return
 	}
 	if msg := validateAdminSku(req); msg != "" {
@@ -237,7 +237,7 @@ func AdminUpdateSku(c *gin.Context) {
 	}
 
 	if err := core.DB.Model(&sku).Updates(updates).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "更新规格失败: " + err.Error()})
+		internalError(c, "更新规格失败", "更新规格失败，请稍后重试", err)
 		return
 	}
 

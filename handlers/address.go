@@ -42,7 +42,7 @@ func GetAddresses(c *gin.Context) {
 
 	var addresses []models.Address
 	if err := core.ReplicaDB.Where("user_id = ?", userID).Order("is_default desc, id desc").Find(&addresses).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取地址列表失败: " + err.Error()})
+		internalError(c, "获取地址列表失败", "获取地址列表失败，请稍后重试", err)
 		return
 	}
 
@@ -67,7 +67,7 @@ func SaveAddress(c *gin.Context) {
 
 	var req AddressReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "地址参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -106,7 +106,7 @@ func SaveAddress(c *gin.Context) {
 
 		if err := tx.Save(&addr).Error; err != nil {
 			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "更新地址失败: " + err.Error()})
+			internalError(c, "更新地址失败", "更新地址失败，请稍后重试", err)
 			return
 		}
 	} else {
@@ -123,7 +123,7 @@ func SaveAddress(c *gin.Context) {
 		}
 		if err := tx.Create(&addr).Error; err != nil {
 			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "新增地址失败: " + err.Error()})
+			internalError(c, "新增地址失败", "新增地址失败，请稍后重试", err)
 			return
 		}
 	}

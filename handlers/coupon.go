@@ -37,7 +37,7 @@ func GetCoupons(c *gin.Context) {
 	var coupons []models.Coupon
 	// 查询在有效期内的卡券
 	if err := core.ReplicaDB.Where("start_time <= ? AND end_time >= ?", now, now).Find(&coupons).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取优惠券列表失败: " + err.Error()})
+		internalError(c, "获取优惠券列表失败", "获取优惠券列表失败，请稍后重试", err)
 		return
 	}
 
@@ -55,7 +55,7 @@ func GetCoupons(c *gin.Context) {
 	if err := core.ReplicaDB.Model(&models.UserCoupon{}).
 		Where("user_id = ?", userID).
 		Pluck("coupon_id", &claimedIDs).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取优惠券领取状态失败: " + err.Error()})
+		internalError(c, "获取优惠券领取状态失败", "获取优惠券状态失败，请稍后重试", err)
 		return
 	}
 
@@ -114,7 +114,7 @@ func GetUserCoupons(c *gin.Context) {
 		Find(&userCoupons).Error
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取我的卡券失败: " + err.Error()})
+		internalError(c, "获取我的卡券失败", "获取我的卡券失败，请稍后重试", err)
 		return
 	}
 
@@ -201,7 +201,7 @@ func ReceiveCoupon(c *gin.Context) {
 	}
 	if err := tx.Create(&userCoupon).Error; err != nil {
 		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "领取卡券失败: " + err.Error()})
+		internalError(c, "领取卡券失败", "领取卡券失败，请稍后重试", err)
 		return
 	}
 

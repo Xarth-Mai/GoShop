@@ -55,13 +55,13 @@ func AdminGetRefunds(c *gin.Context) {
 
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "统计退款单失败: " + err.Error()})
+		internalError(c, "统计退款单失败", "统计退款单失败，请稍后重试", err)
 		return
 	}
 
 	var refunds []models.AfterSaleOrder
 	if err := query.Preload("Items").Order("created_at desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&refunds).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取退款单失败: " + err.Error()})
+		internalError(c, "获取退款单失败", "获取退款单失败，请稍后重试", err)
 		return
 	}
 

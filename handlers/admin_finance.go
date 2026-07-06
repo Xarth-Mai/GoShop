@@ -94,14 +94,14 @@ func AdminGetReconciliationRecords(c *gin.Context) {
 		payQuery = payQuery.Where("order_id LIKE ?", "%"+orderIDFilter+"%")
 	}
 	if err := payQuery.Find(&payments).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询本地支付单失败: " + err.Error()})
+		internalError(c, "查询本地支付单失败", "查询支付单失败，请稍后重试", err)
 		return
 	}
 
 	// 2. 跨微服务调取退款单
 	refunds, aftersalesErr := serviceclient.ListAllRefunds(core.DB)
 	if aftersalesErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询退款单失败: " + aftersalesErr.Error()})
+		internalError(c, "查询退款单失败", "查询退款单失败，请稍后重试", aftersalesErr)
 		return
 	}
 	var filteredRefunds []models.RefundOrder

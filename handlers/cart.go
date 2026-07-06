@@ -70,7 +70,7 @@ func GetCart(c *gin.Context) {
 
 	var dbItems []models.CartItem
 	if err := core.ReplicaDB.Where("user_id = ?", userID).Find(&dbItems).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "获取购物车失败: " + err.Error()})
+		internalError(c, "获取购物车失败", "获取购物车失败，请稍后重试", err)
 		return
 	}
 
@@ -85,7 +85,7 @@ func GetCart(c *gin.Context) {
 		Image    string `json:"image"`
 	}
 
-	var responseList []ResponseCartItem
+	responseList := make([]ResponseCartItem, 0, len(dbItems))
 	for _, item := range dbItems {
 		summary, err := fetchCartProductSummary(item.SkuID)
 		if err != nil {
@@ -151,7 +151,7 @@ func AddOrUpdateCart(c *gin.Context) {
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "sku_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"quantity", "updated_at"}),
 	}).Create(&cartItem).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "加入购物车失败: " + err.Error()})
+		internalError(c, "加入购物车失败", "加入购物车失败，请稍后重试", err)
 		return
 	}
 
@@ -225,7 +225,7 @@ func SyncCart(c *gin.Context) {
 
 	tx := core.DB.Begin()
 	if tx.Error != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + tx.Error.Error()})
+		internalError(c, "购物车同步事务启动失败", "同步失败，请稍后重试", tx.Error)
 		return
 	}
 
@@ -242,13 +242,13 @@ func SyncCart(c *gin.Context) {
 			Quantity: item.Quantity,
 		}).Error; err != nil {
 			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + err.Error()})
+			internalError(c, "购物车同步失败", "同步失败，请稍后重试", err)
 			return
 		}
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "同步失败: " + err.Error()})
+		internalError(c, "购物车同步提交失败", "同步失败，请稍后重试", err)
 		return
 	}
 

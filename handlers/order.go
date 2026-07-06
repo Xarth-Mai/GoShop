@@ -182,7 +182,7 @@ func CreateOrder(c *gin.Context) {
 
 	var req CreateOrderReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "创建订单参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -261,7 +261,7 @@ func PreviewCheckout(c *gin.Context) {
 
 	var req checkoutsvc.PreviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "结算试算参数解析失败", "参数解析失败", err)
 		return
 	}
 	if core.DB == nil {
@@ -309,7 +309,7 @@ func CreatePayment(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		badRequestError(c, "创建支付单失败", "创建支付单失败，请稍后重试", err)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -341,7 +341,7 @@ func GetPayment(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "支付单不存在"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询支付单失败: " + err.Error()})
+		internalError(c, "查询支付单失败", "查询支付单失败，请稍后重试", err)
 		return
 	}
 	c.JSON(http.StatusOK, payment)
@@ -380,7 +380,7 @@ func PayOrder(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		badRequestError(c, "支付订单失败", "支付订单失败，请稍后重试", err)
 		return
 	}
 
@@ -401,7 +401,7 @@ func PayOrder(c *gin.Context) {
 func MockPaymentCallback(c *gin.Context) {
 	var req MockPaymentCallbackReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数错误: " + err.Error()})
+		badRequestError(c, "支付回调参数解析失败", "参数错误", err)
 		return
 	}
 	if core.DB == nil {
@@ -411,7 +411,7 @@ func MockPaymentCallback(c *gin.Context) {
 
 	orderID, err := paymentsvc.NewService(core.DB).HandleMockCallback(paymentsvc.MockCallbackRequest(req))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "支付回调处理失败: " + err.Error()})
+		badRequestError(c, "支付回调处理失败", "支付回调处理失败，请稍后重试", err)
 		return
 	}
 	if orderID != "" {
@@ -453,7 +453,7 @@ func GetOrders(c *gin.Context) {
 
 	var orders []models.Order
 	if err := query.Order("created_at desc").Find(&orders).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询订单列表失败: " + err.Error()})
+		internalError(c, "查询订单列表失败", "查询订单列表失败，请稍后重试", err)
 		return
 	}
 	ordersvc.EnrichOrdersItemSKUs(core.ReplicaDB, orders)
@@ -491,7 +491,7 @@ func GetOrderDetail(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "查询订单详情失败: " + err.Error()})
+		internalError(c, "查询订单详情失败", "查询订单详情失败，请稍后重试", err)
 		return
 	}
 	enrichOrderProductSummaries(detail.Order.Items)
@@ -531,7 +531,7 @@ func ApplyRefund(c *gin.Context) {
 
 	var req RefundReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数解析失败: " + err.Error()})
+		badRequestError(c, "退款申请参数解析失败", "参数解析失败", err)
 		return
 	}
 
@@ -555,7 +555,7 @@ func ApplyRefund(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"message": "提交退款申请失败: " + err.Error()})
+		badRequestError(c, "提交退款申请失败", "提交退款申请失败，请稍后重试", err)
 		return
 	}
 
@@ -594,7 +594,7 @@ func AuditRefund(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"message": "订单不存在"})
 			return
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		badRequestError(c, "审核退款失败", "审核退款失败，请稍后重试", err)
 		return
 	}
 
@@ -748,7 +748,7 @@ end
 
 const seckillCategoryID uint = 1
 
-var seckillSkuIDs = []uint{1, 2, 3}
+var seckillSkuIDs = []uint{1, 2, 3, 21, 22}
 
 type SeckillReq struct {
 	SkuID uint `json:"skuId" binding:"required"`
@@ -855,7 +855,7 @@ func Seckill(c *gin.Context) {
 		PayExpireAt: payExpireAt,
 	}); err != nil {
 		core.RedisClient.IncrBy(ctx, stockKey, 1)
-		c.JSON(http.StatusInternalServerError, gin.H{"message": "秒杀订单创建失败: " + err.Error()})
+		internalError(c, "秒杀订单创建失败", "秒杀订单创建失败，请稍后重试", err)
 		return
 	}
 
@@ -981,7 +981,7 @@ func ShipOrder(c *gin.Context) {
 	orderID := c.Param("id")
 	var req ShipOrderReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "参数错误: " + err.Error()})
+		badRequestError(c, "发货参数解析失败", "参数错误", err)
 		return
 	}
 
@@ -992,7 +992,7 @@ func ShipOrder(c *gin.Context) {
 
 	orderService := ordersvc.NewService(core.DB)
 	if err := orderService.ShipOrder(orderID, req.TrackingNo, req.Carrier); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		badRequestError(c, "订单发货失败", "订单发货失败，请稍后重试", err)
 		return
 	}
 
@@ -1026,7 +1026,7 @@ func ConfirmReceive(c *gin.Context) {
 
 	orderService := ordersvc.NewService(core.DB)
 	if err := orderService.ConfirmReceive(orderID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		badRequestError(c, "确认收货失败", "确认收货失败，请稍后重试", err)
 		return
 	}
 
