@@ -81,7 +81,7 @@ func (s Service) ApplyRefund(userID uint, orderID string, req ApplyRequest) erro
 		if err := applyLocalRefundProgress(tx, order.OrderID, order.Items); err != nil {
 			return err
 		}
-		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
+		if (order.Status != models.OrderStatusPaid && order.Status != models.OrderStatusShipped && order.Status != models.OrderStatusCompleted && order.Status != models.OrderStatusRefundRejected) || (order.PayStatus != models.PayStatusPaid && order.PayStatus != models.PayStatusPartialRefunded) {
 			return fmt.Errorf("该订单当前状态不支持申请退款")
 		}
 		existing, err = findApplyingAfterSale(tx, userID, order.OrderID)

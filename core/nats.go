@@ -91,5 +91,5 @@ func RegisterSubscriber(subject, queueGroup, consumerName string, handler func(m
 			return
 		}
 		msg.Ack() // 手动 Ack 确认
-	}, nats.ManualAck(), nats.DeliverNew())
+	}, nats.ManualAck(), nats.DeliverNew(), nats.Durable(consumerName))
 }

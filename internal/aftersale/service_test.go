@@ -416,3 +416,31 @@ func TestAfterSaleRefundCapping(t *testing.T) {
 		t.Fatalf("expected error when applying refund for fully refunded order line")
 	}
 }
+
+func TestApplyRefund_AfterRefundRejected(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	svc := NewService(db)
+	order := setupPaidOrder(t, db, "ORDER-REJECTED-REAPPLY", 1)
+
+	// Set order status to OrderStatusRefundRejected
+	if err := db.Model(&models.Order{}).Where("id = ?", order.ID).Update("status", models.OrderStatusRefundRejected).Error; err != nil {
+		t.Fatalf("failed to update order status to RefundRejected: %v", err)
+	}
+
+	req := ApplyRequest{
+		RefundReason: "reapply refund after reject",
+		Items:        []ApplyItem{{OrderItemID: order.Items[0].ID, Quantity: 1}},
+	}
+	if err := svc.ApplyRefund(order.UserID, order.ID, req); err != nil {
+		t.Fatalf("ApplyRefund should be allowed on RefundRejected, but failed: %v", err)
+	}
+
+	var count int64
+	if err := db.Model(&models.AfterSaleOrder{}).Where("order_id = ? AND user_id = ? AND status = ?", order.ID, order.UserID, models.AfterSaleStatusApplying).Count(&count).Error; err != nil {
+		t.Fatalf("count aftersales: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected 1 applying aftersale request, got %d", count)
+	}
+}
+

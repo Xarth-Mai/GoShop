@@ -249,3 +249,91 @@ func TestCreateOrder_CouponValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderStatusRefundRejectedTransitions(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	svc := NewService(db)
+
+	userID := uint(1)
+
+	t.Run("ShipOrder when RefundRejected", func(t *testing.T) {
+		order := models.Order{
+			ID:            "ORD-REJECTED-SHIP",
+			UserID:        userID,
+			TotalAmount:   1000,
+			PayableAmount: 1000,
+			Status:        models.OrderStatusRefundRejected,
+			PayStatus:     models.PayStatusPaid,
+		}
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatalf("failed to create order: %v", err)
+		}
+
+		if err := svc.ShipOrder(order.ID, "123456", "SF"); err != nil {
+			t.Fatalf("ShipOrder failed on RefundRejected: %v", err)
+		}
+
+		var got models.Order
+		if err := db.First(&got, "id = ?", order.ID).Error; err != nil {
+			t.Fatalf("failed to fetch order: %v", err)
+		}
+		if got.Status != models.OrderStatusShipped || got.TrackingNo != "123456" || got.ShippedAt == nil {
+			t.Fatalf("unexpected order state: %+v", got)
+		}
+	})
+
+	t.Run("ConfirmReceive when RefundRejected and Shipped", func(t *testing.T) {
+		now := time.Now()
+		order := models.Order{
+			ID:            "ORD-REJECTED-CONFIRM",
+			UserID:        userID,
+			TotalAmount:   1000,
+			PayableAmount: 1000,
+			Status:        models.OrderStatusRefundRejected,
+			PayStatus:     models.PayStatusPaid,
+			ShippedAt:     &now,
+		}
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatalf("failed to create order: %v", err)
+		}
+
+		if err := svc.ConfirmReceive(order.ID); err != nil {
+			t.Fatalf("ConfirmReceive failed on RefundRejected and Shipped: %v", err)
+		}
+
+		var got models.Order
+		if err := db.First(&got, "id = ?", order.ID).Error; err != nil {
+			t.Fatalf("failed to fetch order: %v", err)
+		}
+		if got.Status != models.OrderStatusCompleted || got.CompletedAt == nil {
+			t.Fatalf("unexpected order state: %+v", got)
+		}
+	})
+
+	t.Run("ApplyRefund when RefundRejected", func(t *testing.T) {
+		order := models.Order{
+			ID:            "ORD-REJECTED-APPLY",
+			UserID:        userID,
+			TotalAmount:   1000,
+			PayableAmount: 1000,
+			Status:        models.OrderStatusRefundRejected,
+			PayStatus:     models.PayStatusPaid,
+		}
+		if err := db.Create(&order).Error; err != nil {
+			t.Fatalf("failed to create order: %v", err)
+		}
+
+		if err := svc.ApplyRefund(order.ID, userID, "try again", ""); err != nil {
+			t.Fatalf("ApplyRefund failed on RefundRejected: %v", err)
+		}
+
+		var got models.Order
+		if err := db.First(&got, "id = ?", order.ID).Error; err != nil {
+			t.Fatalf("failed to fetch order: %v", err)
+		}
+		if got.Status != models.OrderStatusRefundApplying || got.AfterSaleStatus != models.AfterSaleStatusApplying {
+			t.Fatalf("unexpected order state: %+v", got)
+		}
+	})
+}
+
