@@ -24,6 +24,7 @@ interface Spu {
   images?: string
   detailHtml?: string
   status: number
+  isSeckill: boolean
   skus?: Sku[]
 }
 
@@ -43,7 +44,8 @@ const productForm = ref({
   mainImage: '',
   images: '[]',
   detailHtml: '',
-  status: 1
+  status: 1,
+  isSeckill: false
 })
 
 const skuForm = ref({
@@ -85,7 +87,8 @@ const openCreateProduct = () => {
     mainImage: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
     images: '[]',
     detailHtml: '',
-    status: 1
+    status: 1,
+    isSeckill: false
   }
   initialSkuForm.value = {
     title: '默认规格',
@@ -106,7 +109,8 @@ const openEditProduct = (p: Spu) => {
     mainImage: p.mainImage || '',
     images: p.images || '[]',
     detailHtml: p.detailHtml || '',
-    status: p.status
+    status: p.status,
+    isSeckill: !!p.isSeckill
   }
   showProductDialog.value = true
 }
@@ -257,6 +261,7 @@ onMounted(fetchProducts)
           <td>
             <span v-if="p.status === 1" class="badge badge-completed">已上架</span>
             <span v-else class="badge badge-coral">已下架</span>
+            <span v-if="p.isSeckill" class="badge badge-coral">秒杀</span>
           </td>
           <td>
             <div class="skus-list-col">
@@ -307,6 +312,9 @@ onMounted(fetchProducts)
           <option :value="3">穿戴数码</option>
           <option :value="4">智能平板</option>
         </select>
+      </div>
+      <div class="form-item checkbox-item">
+        <label><input type="checkbox" v-model="productForm.isSeckill" /> 秒杀商品</label>
       </div>
       <div class="form-item">
         <label>描述</label>

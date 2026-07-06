@@ -600,13 +600,14 @@ func AuditRefund(c *gin.Context) {
 		return
 	}
 
-	if req.Action == "approve" {
+	switch req.Action {
+	case "approve":
 		if strings.HasPrefix(orderID, "SK-") && core.RedisClient != nil {
 			restoreSeckillStock(context.Background(), orderID)
 			pushSystemLog(context.Background(), "SUCCESS", fmt.Sprintf("Refund APPROVED for Order %s. Stock restored.", orderID))
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "success", "message": "退款审核通过，已退款并归还库存"})
-	} else if req.Action == "reject" {
+	case "reject":
 		if core.RedisClient != nil {
 			pushSystemLog(context.Background(), "WARN", fmt.Sprintf("Refund REJECTED for Order %s.", orderID))
 		}
@@ -768,10 +769,6 @@ else
 end
 `
 
-const seckillCategoryID uint = 1
-
-var seckillSkuIDs = []uint{1, 2, 3, 21, 22}
-
 type SeckillReq struct {
 	SkuID uint `json:"skuId" binding:"required"`
 }
@@ -781,7 +778,7 @@ func seckillStockKey(skuID uint) string {
 }
 
 func isSeckillProductSku(sku models.Sku) bool {
-	return sku.Spu != nil && sku.Spu.CategoryID == seckillCategoryID
+	return sku.Spu != nil && sku.Spu.IsSeckill
 }
 
 func restoreSeckillStock(ctx context.Context, orderID string) {
@@ -833,12 +830,7 @@ func Seckill(c *gin.Context) {
 	if err == nil {
 		client := productpb.NewProductInternalServiceClient(conn)
 		if resp, err2 := client.GetSku(ctxGrpc, &productpb.GetSkuRequest{SkuId: uint64(req.SkuID)}); err2 == nil {
-			skuInfo = models.Sku{
-				ID:    uint(resp.GetId()),
-				SpuID: uint(resp.GetSpuId()),
-				Title: resp.GetTitle(),
-				Price: int(resp.GetPrice()),
-			}
+			skuInfo = core.SkuFromProto(resp)
 		} else {
 			err = err2
 		}
@@ -924,7 +916,7 @@ func GetMetrics(c *gin.Context) {
 	var stock int
 	var skuStock *int
 	if core.RedisClient != nil {
-		for _, skuID := range seckillSkuIDs {
+		for _, skuID := range seckillSkuIDs(ctx) {
 			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(skuID)).Result()
 			if err != nil {
 				continue
@@ -934,10 +926,11 @@ func GetMetrics(c *gin.Context) {
 		}
 		if skuID, err := strconv.ParseUint(c.Query("skuId"), 10, 64); err == nil && skuID > 0 {
 			stockStr, err := core.RedisClient.Get(ctx, seckillStockKey(uint(skuID))).Result()
-			if err == nil {
+			switch err {
+			case nil:
 				val, _ := strconv.Atoi(stockStr)
 				skuStock = &val
-			} else if err == redis.Nil {
+			case redis.Nil:
 				val := 0
 				skuStock = &val
 			}
@@ -1108,4 +1101,20 @@ func SweepAutoConfirmReceive(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func seckillSkuIDs(ctx context.Context) []uint {
+	db := core.ReplicaDB
+	if db == nil {
+		db = core.DB
+	}
+	if db == nil {
+		return nil
+	}
+	var skuIDs []uint
+	db.WithContext(ctx).Model(&models.Sku{}).
+		Joins("JOIN spus ON spus.id = skus.spu_id").
+		Where("spus.is_seckill = ?", true).
+		Pluck("skus.id", &skuIDs)
+	return skuIDs
 }

@@ -18,6 +18,9 @@ func TestAdminCreateProductWithSku(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	core.DB = db
 	core.ReplicaDB = db
+	oldRedis := core.RedisClient
+	core.RedisClient = nil
+	t.Cleanup(func() { core.RedisClient = oldRedis })
 	if err := db.AutoMigrate(&models.Category{}, &models.Spu{}, &models.Sku{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -32,6 +35,7 @@ func TestAdminCreateProductWithSku(t *testing.T) {
 	req, _ := http.NewRequest("POST", "/api/admin/products", bytes.NewBufferString(`{
 		"categoryId": 1,
 		"name": "Test Phone",
+		"isSeckill": true,
 		"images": "[]",
 		"skus": [{"title": "默认规格", "specs": "{\"规格\":\"默认\"}", "price": 100, "stock": 3}]
 	}`))
@@ -46,6 +50,13 @@ func TestAdminCreateProductWithSku(t *testing.T) {
 	db.Model(&models.Sku{}).Count(&skuCount)
 	if spuCount != beforeSpu+1 || skuCount != beforeSku+1 {
 		t.Fatalf("expected one new spu and sku, got spu=%d->%d sku=%d->%d", beforeSpu, spuCount, beforeSku, skuCount)
+	}
+	var spu models.Spu
+	if err := db.Order("id desc").First(&spu).Error; err != nil {
+		t.Fatalf("load created spu: %v", err)
+	}
+	if !spu.IsSeckill {
+		t.Fatal("expected admin-created product to persist seckill flag")
 	}
 }
 

@@ -39,6 +39,7 @@ func SkuFromProto(in *productpb.Sku) models.Sku {
 			Images:      spu.GetImages(),
 			DetailHTML:  spu.GetDetailHtml(),
 			Status:      int(spu.GetStatus()),
+			IsSeckill:   spu.GetIsSeckill(),
 			CreatedAt:   timeValueFromProto(spu.GetCreatedAt()),
 			UpdatedAt:   timeValueFromProto(spu.GetUpdatedAt()),
 		}

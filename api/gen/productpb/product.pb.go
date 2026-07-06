@@ -291,6 +291,7 @@ type Spu struct {
 	Status        int32                  `protobuf:"varint,9,opt,name=status,proto3" json:"status,omitempty"`
 	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	IsSeckill     bool                   `protobuf:"varint,12,opt,name=is_seckill,json=isSeckill,proto3" json:"is_seckill,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -400,6 +401,13 @@ func (x *Spu) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Spu) GetIsSeckill() bool {
+	if x != nil {
+		return x.IsSeckill
+	}
+	return false
 }
 
 type ProductCartSummary struct {
@@ -687,7 +695,7 @@ const file_product_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12(\n" +
 	"\x03spu\x18\n" +
-	" \x01(\v2\x16.goshop.product.v1.SpuR\x03spu\"\xee\x02\n" +
+	" \x01(\v2\x16.goshop.product.v1.SpuR\x03spu\"\x8d\x03\n" +
 	"\x03Spu\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x1f\n" +
 	"\vcategory_id\x18\x02 \x01(\x04R\n" +
@@ -705,7 +713,9 @@ const file_product_proto_rawDesc = "" +
 	"created_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xc9\x01\n" +
+	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
+	"\n" +
+	"is_seckill\x18\f \x01(\bR\tisSeckill\"\xc9\x01\n" +
 	"\x12ProductCartSummary\x12\x15\n" +
 	"\x06sku_id\x18\x01 \x01(\x04R\x05skuId\x12\x15\n" +
 	"\x06spu_id\x18\x02 \x01(\x04R\x05spuId\x12\x19\n" +

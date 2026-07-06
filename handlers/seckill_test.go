@@ -38,15 +38,15 @@ func TestSeckillStockKeyUsesSelectedSku(t *testing.T) {
 	}
 }
 
-func TestSeckillProductSkuUsesCategory(t *testing.T) {
-	claudePhoneLite := models.Sku{ID: 22, Spu: &models.Spu{CategoryID: seckillCategoryID}}
+func TestSeckillProductSkuUsesSpuFlag(t *testing.T) {
+	claudePhoneLite := models.Sku{ID: 22, Spu: &models.Spu{CategoryID: 2, IsSeckill: true}}
 	if !isSeckillProductSku(claudePhoneLite) {
-		t.Fatal("expected category 1 SKU to be eligible for seckill even when its SKU ID is not in the legacy dashboard list")
+		t.Fatal("expected configured seckill SKU to be eligible regardless of category")
 	}
 
-	laptop := models.Sku{ID: 4, Spu: &models.Spu{CategoryID: 2}}
+	laptop := models.Sku{ID: 4, Spu: &models.Spu{CategoryID: 1, IsSeckill: false}}
 	if isSeckillProductSku(laptop) {
-		t.Fatal("expected non-seckill category SKU to be rejected")
+		t.Fatal("expected unconfigured SKU to be rejected even in smart phone category")
 	}
 
 	if isSeckillProductSku(models.Sku{ID: 22}) {

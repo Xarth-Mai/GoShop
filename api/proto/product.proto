@@ -50,6 +50,7 @@ message Spu {
   int32 status = 9;
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
+  bool is_seckill = 12;
 }
 
 message ProductCartSummary {

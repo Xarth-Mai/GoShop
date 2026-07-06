@@ -27,6 +27,7 @@ interface Product {
   images: string
   detailHtml: string
   status: number
+  isSeckill: boolean
   skus: Sku[]
 }
 
@@ -68,7 +69,7 @@ const claimingCouponId = ref<number | null>(null)
 const backendStock = ref<number | null>(null)
 const isSeckilling = ref(false)
 let stockTimer: ReturnType<typeof setInterval> | null = null
-const isSeckillProduct = computed(() => product.value?.categoryId === 1)
+const isSeckillProduct = computed(() => !!product.value?.isSeckill)
 
 const getProduct = async () => {
   loading.value = true
@@ -333,7 +334,7 @@ const handleStandardPurchase = () => {
       <!-- Product Meta -->
       <div class="product-meta">
         <div class="meta-header">
-          <Badge variant="coral" v-if="product.categoryId === 1">秒杀特惠</Badge>
+          <Badge variant="coral" v-if="isSeckillProduct">秒杀特惠</Badge>
           <span class="category-name">{{ categoryName }}</span>
         </div>
 
@@ -382,7 +383,7 @@ const handleStandardPurchase = () => {
         </div>
 
         <!-- Quantity Selection -->
-        <div class="qty-selection" v-if="product.categoryId !== 1">
+        <div class="qty-selection" v-if="!isSeckillProduct">
           <h4 class="selection-title">数量</h4>
           <div class="qty-control">
             <button @click="setQuantity(quantity - 1)" class="qty-btn" :disabled="quantity <= 1">-</button>
@@ -394,7 +395,7 @@ const handleStandardPurchase = () => {
         <!-- Stock Indicator -->
         <div class="stock-info">
           <span class="stock-label">库存状态：</span>
-          <span v-if="product.categoryId === 1" class="stock-value highlight">
+          <span v-if="isSeckillProduct" class="stock-value highlight">
             Valkey 缓存余量: {{ backendStock !== null ? backendStock : '获取中...' }} 件
           </span>
           <span v-else class="stock-value">
@@ -409,8 +410,7 @@ const handleStandardPurchase = () => {
 
         <!-- CTA Buttons -->
         <div class="action-buttons">
-          <!-- If product is in seckill phone category, trigger high-concurrency Seckill flow -->
-          <template v-if="product.categoryId === 1">
+          <template v-if="isSeckillProduct">
             <Button
               @click="handleSeckillPurchase"
               :loading="isSeckilling"

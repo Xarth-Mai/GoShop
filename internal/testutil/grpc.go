@@ -594,6 +594,7 @@ func skuToProto(sku models.Sku) *productpb.Sku {
 			Status:      int32(sku.Spu.Status),
 			CreatedAt:   timeValue(sku.Spu.CreatedAt),
 			UpdatedAt:   timeValue(sku.Spu.UpdatedAt),
+			IsSeckill:   sku.Spu.IsSeckill,
 		}
 	}
 	return out

@@ -350,6 +350,7 @@ func skuToProto(sku models.Sku) *productpb.Sku {
 			Status:      int32(sku.Spu.Status),
 			CreatedAt:   timestamppb.New(sku.Spu.CreatedAt),
 			UpdatedAt:   timestamppb.New(sku.Spu.UpdatedAt),
+			IsSeckill:   sku.Spu.IsSeckill,
 		}
 	}
 	return resp

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -82,6 +83,10 @@ func AdminCreateProduct(c *gin.Context) {
 		internalError(c, "创建商品失败", "创建商品失败，请稍后重试", err)
 		return
 	}
+	if err := syncSeckillProductStock(c.Request.Context(), spu.ID); err != nil {
+		internalError(c, "同步秒杀库存失败", "商品已保存，但秒杀库存同步失败", err)
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "data": spu})
 }
@@ -120,10 +125,15 @@ func AdminUpdateProduct(c *gin.Context) {
 		"main_image":  req.MainImage,
 		"images":      req.Images,
 		"detail_html": req.DetailHTML,
+		"is_seckill":  req.IsSeckill,
 	}
 
 	if err := core.DB.Model(&spu).Updates(updates).Error; err != nil {
 		internalError(c, "更新商品失败", "更新商品失败，请稍后重试", err)
+		return
+	}
+	if err := syncSeckillProductStock(c.Request.Context(), spu.ID); err != nil {
+		internalError(c, "同步秒杀库存失败", "商品已保存，但秒杀库存同步失败", err)
 		return
 	}
 
@@ -195,6 +205,10 @@ func AdminAddSku(c *gin.Context) {
 		internalError(c, "新增规格失败", "新增规格失败，请稍后重试", err)
 		return
 	}
+	if err := syncSeckillSkuStock(c.Request.Context(), sku.ID); err != nil {
+		internalError(c, "同步秒杀库存失败", "规格已保存，但秒杀库存同步失败", err)
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "data": sku})
 }
@@ -240,8 +254,46 @@ func AdminUpdateSku(c *gin.Context) {
 		internalError(c, "更新规格失败", "更新规格失败，请稍后重试", err)
 		return
 	}
+	if err := syncSeckillSkuStock(c.Request.Context(), sku.ID); err != nil {
+		internalError(c, "同步秒杀库存失败", "规格已保存，但秒杀库存同步失败", err)
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "success", "message": "规格更新成功"})
+}
+
+func syncSeckillProductStock(ctx context.Context, spuID uint) error {
+	if core.RedisClient == nil {
+		return nil
+	}
+	var skus []models.Sku
+	if err := core.DB.Preload("Spu").Where("spu_id = ?", spuID).Find(&skus).Error; err != nil {
+		return err
+	}
+	for _, sku := range skus {
+		if err := syncLoadedSeckillSkuStock(ctx, sku); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func syncSeckillSkuStock(ctx context.Context, skuID uint) error {
+	if core.RedisClient == nil {
+		return nil
+	}
+	var sku models.Sku
+	if err := core.DB.Preload("Spu").First(&sku, "id = ?", skuID).Error; err != nil {
+		return err
+	}
+	return syncLoadedSeckillSkuStock(ctx, sku)
+}
+
+func syncLoadedSeckillSkuStock(ctx context.Context, sku models.Sku) error {
+	if sku.Spu == nil || !sku.Spu.IsSeckill {
+		return nil
+	}
+	return core.RedisClient.Set(ctx, seckillStockKey(sku.ID), sku.Stock, 0).Err()
 }
 
 func validateAdminSpu(spu models.Spu) string {

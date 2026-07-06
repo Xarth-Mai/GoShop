@@ -23,6 +23,7 @@ type Spu struct {
 	Images      string    `gorm:"column:images;type:jsonb" json:"images"` // 存储图片JSON数组
 	DetailHTML  string    `gorm:"column:detail_html;type:text" json:"detailHtml"`
 	Status      int       `gorm:"column:status;default:1" json:"status"` // 1: 上架, 2: 下架
+	IsSeckill   bool      `gorm:"column:is_seckill;default:false" json:"isSeckill"`
 	CreatedAt   time.Time `gorm:"column:created_at;default:CURRENT_TIMESTAMP" json:"createdAt"`
 	UpdatedAt   time.Time `gorm:"column:updated_at;default:CURRENT_TIMESTAMP" json:"updatedAt"`
 	Skus        []Sku     `gorm:"foreignKey:SpuID" json:"skus,omitempty"`

@@ -150,9 +150,10 @@ func AdminGetReconciliationRecords(c *gin.Context) {
 				totalPayments += int64(p.Amount)
 			}
 			statusStr := "created"
-			if p.Status == models.PaymentStatusPaid {
+			switch p.Status {
+			case models.PaymentStatusPaid:
 				statusStr = "paid"
-			} else if p.Status == models.PaymentStatusFailed {
+			case models.PaymentStatusFailed:
 				statusStr = "failed"
 			}
 			records = append(records, ReconRecord{
