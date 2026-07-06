@@ -83,6 +83,11 @@ func RegisterSubscriber(subject, queueGroup, consumerName string, handler func(m
 		return nil, errors.New("nats: no connection")
 	}
 
+	// 自动确保全局 Stream 存在
+	if err := CreateOrUpdateStream("GOSHOP_EVENTS", []string{"goshop.events.>"}); err != nil {
+		Logger.Error("注册订阅时自动声明 NATS Stream 失败", zap.Error(err))
+	}
+
 	return JetStream.QueueSubscribe(subject, queueGroup, func(msg *nats.Msg) {
 		err := handler(msg.Data)
 		if err != nil {
@@ -91,5 +96,5 @@ func RegisterSubscriber(subject, queueGroup, consumerName string, handler func(m
 			return
 		}
 		msg.Ack() // 手动 Ack 确认
-	}, nats.ManualAck(), nats.DeliverNew(), nats.Durable(consumerName))
+	}, nats.ManualAck(), nats.DeliverNew(), nats.Durable(consumerName), nats.BindStream("GOSHOP_EVENTS"))
 }
