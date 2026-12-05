@@ -547,8 +547,9 @@ paths:
                     reason: {type: string}
         '400': {description: 无效需求或预算}
         '401': {description: 未登录}
+        '429': {description: 推荐请求过于频繁或服务繁忙}
         '502': {description: 模型服务异常}
-        '503': {description: 模型未配置或数据库未就绪}
+        '503': {description: 模型未配置或数据库/限流服务未就绪}
   /api/admin/engine/test-faults:
     get:
       summary: 获取测试故障开关

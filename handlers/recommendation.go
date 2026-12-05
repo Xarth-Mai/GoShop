@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"time"
 	"strings"
 	"unicode/utf8"
 
@@ -10,6 +12,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// Cap concurrent paid model requests in each product service process.
+var recommendationSlots = make(chan struct{}, 4)
 
 type RecommendationRequest struct {
 	Query     string `json:"query" binding:"required"`
@@ -62,6 +67,33 @@ func RecommendProducts(c *gin.Context) {
 		return
 	}
 
+	if len(catalog) == 0 {
+		c.JSON(http.StatusOK, gin.H{"recommendations": []recommendation.Recommendation{}, "candidateCount": 0})
+		return
+	}
+	select {
+	case recommendationSlots <- struct{}{}:
+		defer func() { <-recommendationSlots }()
+	default:
+		c.JSON(http.StatusTooManyRequests, gin.H{"message": "AI 购物助手正忙，请稍后重试"})
+		return
+	}
+	// The existing IP limit is not sufficient to bound paid requests per account.
+	if core.RedisClient == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": "AI 限流服务未就绪"})
+		return
+	}
+	cooldownKey := fmt.Sprintf("goshop:ai:cooldown:%d", c.GetUint("userId"))
+	allowed, err := core.RedisClient.SetNX(c.Request.Context(), cooldownKey, "1", 10*time.Second).Result()
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"message": "AI 限流服务未就绪"})
+		return
+	}
+	if !allowed {
+		c.Header("Retry-After", "10")
+		c.JSON(http.StatusTooManyRequests, gin.H{"message": "请间隔 10 秒再获取推荐"})
+		return
+	}
 	result, err := client.Recommend(c.Request.Context(), req.Query, catalog)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"message": "AI 推荐暂时不可用，请稍后重试"})

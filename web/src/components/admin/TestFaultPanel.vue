@@ -13,6 +13,7 @@ const faults = ref<Faults>(empty())
 const enabled = ref(false)
 const loading = ref(false)
 const message = ref('')
+const loaded = ref(false)
 
 async function request(method: 'GET' | 'PUT', body?: Faults) {
   loading.value = true
@@ -24,6 +25,7 @@ async function request(method: 'GET' | 'PUT', body?: Faults) {
     })
     const data = await res.json()
     if (!res.ok) throw new Error(data.message || '操作失败')
+    loaded.value = true
     enabled.value = data.enabled
     faults.value = data.faults || empty()
     if (method === 'PUT') message.value = '已保存故障配置'
@@ -43,7 +45,8 @@ onMounted(() => request('GET'))
       <h3 id="fault-heading">测试实验 · Bug 开关</h3>
       <button type="button" class="primary-action" :disabled="loading" @click="request('GET')">刷新状态</button>
     </div>
-    <p v-if="!enabled">当前环境未启用测试故障。仅在隔离测试环境启用。</p>
+    <p v-if="!loaded">尚未读取故障状态，请刷新。</p>
+    <p v-else-if="!enabled">当前环境未启用测试故障。仅在隔离测试环境启用。</p>
     <template v-else>
       <p>开关对当前隔离环境生效，15 分钟后自动清除。金额错误仅影响结算试算，不修改订单及支付数据。</p>
       <fieldset :disabled="loading" class="fault-options">

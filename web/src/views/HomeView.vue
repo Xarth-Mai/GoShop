@@ -26,6 +26,7 @@ const categories = ref<CategoryItem[]>([{ id: 0, name: '全部' }])
 const activeCategoryId = ref(0)
 const products = ref<ProductItem[]>([])
 const loading = ref(false)
+const productError = ref('')
 
 const fetchCategories = async () => {
   try {
@@ -41,6 +42,7 @@ const fetchCategories = async () => {
 
 const fetchProducts = async () => {
   loading.value = true
+  productError.value = ''
   try {
     let url = '/api/products?pageSize=100'
     if (activeCategoryId.value > 0) {
@@ -50,8 +52,13 @@ const fetchProducts = async () => {
     if (res.ok) {
       const data = await res.json()
       products.value = data.data || []
+    } else {
+      products.value = []
+      productError.value = `商品列表加载失败（HTTP ${res.status}），请稍后重试`
     }
   } catch (err) {
+    products.value = []
+    productError.value = '商品列表加载失败，请稍后重试'
     console.error('获取商品失败:', err)
   } finally {
     loading.value = false
@@ -144,6 +151,10 @@ const preloadProduct = (_id: number) => {}
             <div class="skeleton-footer skeleton-glow"></div>
           </div>
         </div>
+      </div>
+      <div v-else-if="productError" role="alert">
+        <p>{{ productError }}</p>
+        <Button @click="fetchProducts" variant="secondary">重新加载</Button>
       </div>
       <div v-else class="products-grid">
         <Card
