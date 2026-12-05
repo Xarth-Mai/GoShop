@@ -40,6 +40,10 @@ GOSHOP_SCHEDULER_HTTP_UPSTREAM=127.0.0.1:8109
 
 这些变量只属于 Caddy 网关，不用于服务间调用。
 
+## 综合实践 2 接口
+
+商品服务承载 POST /api/products/recommendations 与 GET/PUT /api/admin/engine/test-faults；订单服务在结算试算响应中读取同一隔离测试缓存中的故障开关。网关将上述新接口转发至商品服务。配置参见 [综合实践 2 指南](practice2.md)。
+
 ## 内部同步调用
 
 服务间同步调用为 gRPC-only：

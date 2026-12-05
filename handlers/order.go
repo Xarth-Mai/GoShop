@@ -276,6 +276,10 @@ func PreviewCheckout(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": createOrderUserMessage(err)})
 		return
 	}
+	// Deliberately corrupt only the read-only preview, never persisted order or payment data.
+	if activeTestFaults(c.Request.Context()).CheckoutAmount {
+		preview.PayableAmount += 100
+	}
 	c.JSON(http.StatusOK, preview)
 }
 

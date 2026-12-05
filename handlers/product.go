@@ -96,6 +96,9 @@ func GetCategoriesTree(c *gin.Context) {
 // @Success 200 {object} map[string]interface{}
 // @Router /api/products [get]
 func GetProducts(c *gin.Context) {
+	if injectProductFault(c) {
+		return
+	}
 	if core.DB == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "数据库未就绪"})
 		return

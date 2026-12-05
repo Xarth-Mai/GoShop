@@ -197,6 +197,10 @@ docker build -t goshop:test .
 └── docs/                 # OpenAPI、微服务、部署和测试交接文档
 ```
 
+## 综合实践 2
+
+商城首页新增 AI 智能购物助手，管理员技术引擎新增仅隔离测试环境可启用的 Bug 开关。模型及实验配置详见 [综合实践 2 指南](docs/practice2.md)。
+
 ## 扩展文档
 
 - [微服务拆分说明](docs/microservices.md)：服务端口、Caddy 网关、gRPC-only 内部同步调用。

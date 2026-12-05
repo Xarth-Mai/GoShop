@@ -511,6 +511,74 @@ definitions:
 info:
   contact: {}
 paths:
+  /api/products/recommendations:
+    post:
+      summary: AI 商品推荐
+      tags: [product]
+      consumes: [application/json]
+      produces: [application/json]
+      description: 登录及请求签名必需，预算单位为人民币分，0 为不限。
+      parameters:
+      - name: body
+        in: body
+        required: true
+        schema:
+          type: object
+          required: [query]
+          properties:
+            query: {type: string, maxLength: 500}
+            maxBudget: {type: integer, minimum: 0, maximum: 100000000}
+      responses:
+        '200':
+          description: 推荐结果及候选商品数量
+          schema:
+            type: object
+            properties:
+              candidateCount: {type: integer}
+              recommendations:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: integer}
+                    name: {type: string}
+                    subtitle: {type: string}
+                    price: {type: integer}
+                    reason: {type: string}
+        '400': {description: 无效需求或预算}
+        '401': {description: 未登录}
+        '429': {description: 推荐请求过于频繁或服务繁忙}
+        '502': {description: 模型服务异常}
+        '503': {description: 模型未配置或数据库/限流服务未就绪}
+  /api/admin/engine/test-faults:
+    get:
+      summary: 获取测试故障开关
+      tags: [admin]
+      description: 仅管理员，未启用时 enabled 为 false。
+      responses:
+        '200': {description: 当前开关状态}
+        '403': {description: 无权限}
+        '503': {description: 测试缓存异常}
+    put:
+      summary: 设置测试故障开关
+      tags: [admin]
+      description: 仅管理员及隔离测试环境，15 分钟自动失效，全部 false 清除开关。
+      consumes: [application/json]
+      parameters:
+      - name: body
+        in: body
+        required: true
+        schema:
+          type: object
+          properties:
+            productDelay: {type: boolean}
+            productError: {type: boolean}
+            checkoutAmount: {type: boolean}
+      responses:
+        '200': {description: 已保存}
+        '400': {description: 无效配置}
+        '403': {description: 未启用或无权限}
+        '503': {description: 测试缓存异常}
   /api/addresses:
     get:
       produces:
