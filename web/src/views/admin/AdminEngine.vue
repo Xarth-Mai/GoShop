@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { signedFetch } from '../../api/request'
+import TestFaultPanel from '../../components/admin/TestFaultPanel.vue'
 
 interface LogItem {
   time: string
@@ -91,6 +92,7 @@ onMounted(fetchEngineMetrics)
         </table>
       </div>
     </div>
+    <TestFaultPanel />
   </section>
 </template>
 

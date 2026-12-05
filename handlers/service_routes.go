@@ -46,9 +46,12 @@ func RegisterProductServiceRoutes(r *gin.Engine) {
 
 	protected := protectedAPI(r)
 	protected.POST("/reviews", CreateReview)
+	protected.POST("/products/recommendations", RecommendProducts)
 
 	admin := protected.Group("/admin")
 	admin.Use(core.AdminRequiredMiddleware())
+	admin.GET("/engine/test-faults", GetTestFaults)
+	admin.PUT("/engine/test-faults", SetTestFaults)
 	admin.GET("/products", core.PermissionRequiredMiddleware("products:write"), AdminGetProducts)
 	admin.POST("/products", core.PermissionRequiredMiddleware("products:write"), AdminCreateProduct)
 	admin.PUT("/products/:id", core.PermissionRequiredMiddleware("products:write"), AdminUpdateProduct)

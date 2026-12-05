@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import Card from '../components/ui/Card.vue'
 import Badge from '../components/ui/Badge.vue'
 import Button from '../components/ui/Button.vue'
+import ShoppingAssistant from '../components/ShoppingAssistant.vue'
 
 interface CategoryItem {
   id: number
@@ -114,6 +115,8 @@ const preloadProduct = (_id: number) => {}
         </div>
       </div>
     </section>
+
+    <ShoppingAssistant />
 
     <!-- Product Filter Tabs -->
     <section class="filter-section">
